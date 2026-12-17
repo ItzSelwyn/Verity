@@ -42,7 +42,7 @@ User Browser
 - `docker-compose.yml` — Runs `verity-backend` and `cloudflared` together with the persistent `verity_data` volume.
 - `.env.deploy.example` — Production environment template (copy to `.env` on the server).
 - `backend/app/core/config.py`, `backend/app/main.py`, `backend/app/core/database.py` — Adds `CORS_ORIGINS` env configuration and automatic SQLite directory creation.
-- `frontend/public/_redirects` — Routes all SPA URLs (`/batch`, `/history`, `/dashboard`) to `index.html` on Cloudflare Pages.
+- **Cloudflare Pages Native SPA Routing** — Because `frontend/dist` has no `404.html`, Cloudflare Pages automatically serves `index.html` for client routes (`/batch`, `/history`, `/dashboard`) without needing a `_redirects` file.
 
 ---
 
@@ -207,14 +207,14 @@ Press `Ctrl+C` to stop tailing logs.
 2. Check local container health on the VM:
    ```bash
    curl -s http://localhost:8000/health
-   # Expected: {"status":"ok","service":"verity-api"}
+   # Expected: {"status":"healthy","service":"Verity API"}
    ```
 3. Check public HTTPS health through Cloudflare Tunnel (from your PC or VM):
    ```bash
    curl -s https://verity-api.yourdomain.com/health
-   # Expected: {"status":"ok","service":"verity-api"}
+   # Expected: {"status":"healthy","service":"Verity API"}
 
-   curl -s https://verity-api.yourdomain.com/api/v1/retrieval/stats
+   curl -s https://verity-api.yourdomain.com/api/v1/retrieval/status
    # Expected JSON showing total indexed ChromaDB chunks (> 0)
    ```
 4. In Cloudflare Zero Trust -> **Networks** -> **Tunnels**, verify your `verity-backend` tunnel status shows **HEALTHY**.
@@ -253,7 +253,7 @@ Visit `https://verity.yourdomain.com` in your browser and verify:
 2. **Batch Evaluation**: Upload a sample CSV (e.g., `test_batch_evaluation.csv` from repo root) -> verify batch rows process and appear cleanly.
    > [!IMPORTANT]
    > Cloudflare enforces a **100-second HTTP request timeout** on proxied connections. Single evaluations and typical CSV batches (e.g., 5–30 rows in deterministic mode) finish well within a few seconds. If using external LLMs (`openai` / `gemini`) for large CSV batches (> 25 rows), split them into smaller CSVs so the `/api/v1/batch/evaluate` HTTP request completes before 100s.
-3. **Evaluation History**: Refresh directly on `/history` or `/dashboard` to confirm `frontend/public/_redirects` prevents `404` errors, expand batch groups, and test deleting a test submission.
+3. **Evaluation History**: Refresh directly on `/history` or `/dashboard` to confirm Cloudflare Pages' native SPA fallback serves `index.html` without `404` errors, expand batch groups, and test deleting a test submission.
 4. **Scoring Dashboard & PDF Export**: Confirm charts load from backend telemetry and click **Export PDF Report** to verify ReportLab PDF generation downloads properly.
 
 ---
