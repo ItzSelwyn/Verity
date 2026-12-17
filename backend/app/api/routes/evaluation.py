@@ -12,6 +12,7 @@ prefix /api/v1, so the final URLs are:
 """
 
 from fastapi import APIRouter, Depends, HTTPException, Query, status
+from fastapi.responses import Response
 from sqlalchemy.orm import Session
 
 from app.core.database import get_db
@@ -20,7 +21,7 @@ from app.schemas.evaluation import (
     EvaluationResponse,
     PaginatedEvaluationsResponse,
 )
-from app.services import evaluation_service
+from app.services import evaluation_service, report_service
 
 # Create a router; the /api/v1 prefix is applied in main.py
 router = APIRouter()
@@ -128,4 +129,52 @@ def list_evaluations(
         total=total,
         page=page,
         page_size=page_size,
+    )
+
+
+@router.delete(
+    "/evaluations/{submission_id}",
+    summary="Delete an evaluation submission",
+    tags=["Evaluations"],
+)
+def delete_evaluation(
+    submission_id: int,
+    db: Session = Depends(get_db),
+):
+    """
+    Delete a specific evaluation submission by ID.
+    Returns 404 if the submission does not exist.
+    """
+    deleted = evaluation_service.delete_evaluation(db, submission_id)
+    if not deleted:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail=f"Evaluation submission with id={submission_id} not found.",
+        )
+    return {"deleted": True, "id": submission_id}
+
+
+@router.get(
+    "/evaluations/{submission_id}/export/pdf",
+    summary="Export Single Evaluation Report as PDF",
+    response_class=Response,
+    tags=["Evaluations"],
+)
+def export_submission_pdf(
+    submission_id: int,
+    db: Session = Depends(get_db),
+):
+    """Generates a structured PDF report for a single completed evaluation submission."""
+    try:
+        pdf_bytes = report_service.generate_submission_pdf_report(db=db, submission_id=submission_id)
+    except ValueError as val_err:
+        msg = str(val_err)
+        code = status.HTTP_404_NOT_FOUND if "not found" in msg.lower() else status.HTTP_400_BAD_REQUEST
+        raise HTTPException(status_code=code, detail=msg)
+    return Response(
+        content=pdf_bytes,
+        media_type="application/pdf",
+        headers={
+            "Content-Disposition": f"attachment; filename=verity_evaluation_{submission_id}_report.pdf"
+        },
     )

@@ -1,4 +1,4 @@
-import React, { useEffect, useState, useCallback } from 'react';
+import React, { useEffect, useState, useCallback, useMemo } from 'react';
 import { useParams, useNavigate } from 'react-router-dom';
 import {
   RotateCw,
@@ -9,20 +9,22 @@ import {
   AlertCircle,
   Hash,
   ChevronRight,
+  ChevronDown,
+  Layers,
+  Trash2,
   Zap,
-  Database,
-  Check,
-  AlertTriangle,
-  X,
 } from '../components/icons';
 import {
   listEvaluations,
   getEvaluation,
   runSubmissionEvaluation,
+  deleteEvaluation,
+  deleteBatch,
   extractApiError,
 } from '../api/evaluationApi';
 import type { EvaluationListItem, EvaluationResponse } from '../types/evaluation';
 import StatusBadge from '../components/StatusBadge';
+import EvaluationResultsView from '../components/EvaluationResultsView';
 
 /** Format an ISO date string as a human-readable relative time */
 function formatRelativeTime(isoString: string): string {
@@ -116,613 +118,7 @@ const detailStyles: Record<string, React.CSSProperties> = {
   },
 };
 
-function getRelevanceBadgeStyle(classification?: string): React.CSSProperties {
-  switch (classification) {
-    case 'fully_relevant':
-      return { backgroundColor: '#09090b', color: '#ffffff' };
-    case 'mostly_relevant':
-      return { backgroundColor: '#27272a', color: '#ffffff' };
-    case 'partially_relevant':
-      return { backgroundColor: '#f4f4f5', color: '#09090b', border: '1px solid #d4d4d8' };
-    case 'off_topic':
-    case 'unrelated':
-      return { backgroundColor: '#ffffff', color: '#09090b', border: '1px solid #09090b' };
-    default:
-      return { backgroundColor: '#f4f4f5', color: '#71717a' };
-  }
-}
-
-function getAccuracyBadgeStyle(classification?: string): React.CSSProperties {
-  switch (classification) {
-    case 'fully_accurate':
-      return { backgroundColor: '#09090b', color: '#ffffff' };
-    case 'mostly_accurate':
-      return { backgroundColor: '#27272a', color: '#ffffff' };
-    case 'partially_accurate':
-      return { backgroundColor: '#f4f4f5', color: '#09090b', border: '1px solid #d4d4d8' };
-    case 'largely_inaccurate':
-      return { backgroundColor: '#ffffff', color: '#09090b', border: '1px solid #71717a' };
-    case 'contradictory':
-      return { backgroundColor: '#ffffff', color: '#09090b', border: '2px solid #09090b', fontWeight: '800' };
-    default:
-      return { backgroundColor: '#f4f4f5', color: '#71717a' };
-  }
-}
-
-function getHallucinationBadgeStyle(severity?: string): React.CSSProperties {
-  switch (severity) {
-    case 'none':
-      return { backgroundColor: '#09090b', color: '#ffffff' };
-    case 'low':
-      return { backgroundColor: '#27272a', color: '#ffffff' };
-    case 'moderate':
-      return { backgroundColor: '#f4f4f5', color: '#09090b', border: '1px solid #d4d4d8' };
-    case 'high':
-      return { backgroundColor: '#ffffff', color: '#09090b', border: '1px solid #71717a' };
-    case 'severe':
-      return { backgroundColor: '#ffffff', color: '#09090b', border: '2px solid #09090b', fontWeight: '800' };
-    default:
-      return { backgroundColor: '#f4f4f5', color: '#71717a' };
-  }
-}
-
 const resultStyles: Record<string, React.CSSProperties> = {
-  resultsContainer: {
-    marginBottom: '32px',
-    border: '1px solid #e4e4e7',
-    borderRadius: '12px',
-    padding: '24px',
-    backgroundColor: '#ffffff',
-    boxShadow: '0 1px 3px rgba(0, 0, 0, 0.04)',
-  },
-  resultsHeader: {
-    display: 'flex',
-    alignItems: 'flex-start',
-    justifyContent: 'space-between',
-    marginBottom: '20px',
-    borderBottom: '1px solid #f4f4f5',
-    paddingBottom: '16px',
-    flexWrap: 'wrap',
-    gap: '12px',
-  },
-  resultsPill: {
-    display: 'inline-flex',
-    alignItems: 'center',
-    gap: '6px',
-    fontSize: '11px',
-    fontWeight: '700',
-    letterSpacing: '0.6px',
-    color: '#09090b',
-    backgroundColor: '#f4f4f5',
-    padding: '4px 10px',
-    borderRadius: '100px',
-    marginBottom: '8px',
-  },
-  resultsTitle: {
-    fontSize: '20px',
-    fontWeight: '800',
-    color: '#09090b',
-    margin: '0 0 4px 0',
-  },
-  resultsSubtitle: {
-    fontSize: '13px',
-    color: '#71717a',
-    margin: 0,
-  },
-  rerunBtn: {
-    display: 'inline-flex',
-    alignItems: 'center',
-    gap: '8px',
-    padding: '8px 14px',
-    fontSize: '13px',
-    fontWeight: '600',
-    color: '#09090b',
-    backgroundColor: '#ffffff',
-    border: '1px solid #e4e4e7',
-    borderRadius: '6px',
-    cursor: 'pointer',
-    transition: 'all 0.15s ease',
-  },
-  card: {
-    border: '1px solid #e4e4e7',
-    borderRadius: '10px',
-    padding: '20px',
-    backgroundColor: '#fafafa',
-    marginBottom: '20px',
-  },
-  cardHeader: {
-    display: 'flex',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-    marginBottom: '14px',
-    flexWrap: 'wrap',
-    gap: '10px',
-  },
-  cardBadgeGroup: {
-    display: 'flex',
-    alignItems: 'center',
-    gap: '10px',
-    flexWrap: 'wrap',
-  },
-  cardTypeTag: {
-    fontSize: '11px',
-    fontWeight: '800',
-    letterSpacing: '0.8px',
-    color: '#09090b',
-  },
-  classificationBadge: {
-    fontSize: '11px',
-    fontWeight: '700',
-    padding: '3px 9px',
-    borderRadius: '100px',
-    letterSpacing: '0.5px',
-  },
-  scoreBox: {
-    display: 'flex',
-    alignItems: 'baseline',
-    gap: '4px',
-  },
-  scoreNumber: {
-    fontSize: '28px',
-    fontWeight: '900',
-    color: '#09090b',
-    lineHeight: 1,
-  },
-  scoreMax: {
-    fontSize: '14px',
-    fontWeight: '600',
-    color: '#71717a',
-  },
-  metaInfoRow: {
-    display: 'flex',
-    gap: '8px',
-    marginBottom: '16px',
-    flexWrap: 'wrap',
-  },
-  metaPill: {
-    fontSize: '11px',
-    color: '#52525b',
-    backgroundColor: '#ffffff',
-    border: '1px solid #e4e4e7',
-    padding: '3px 8px',
-    borderRadius: '4px',
-    fontWeight: '500',
-  },
-  reasoningBox: {
-    backgroundColor: '#ffffff',
-    border: '1px solid #e4e4e7',
-    borderRadius: '8px',
-    padding: '14px 16px',
-    marginBottom: '16px',
-  },
-  sectionSubtitle: {
-    fontSize: '12px',
-    fontWeight: '700',
-    textTransform: 'uppercase',
-    letterSpacing: '0.5px',
-    color: '#09090b',
-    margin: '0 0 6px 0',
-  },
-  reasoningText: {
-    fontSize: '14px',
-    color: '#18181b',
-    lineHeight: '1.6',
-    margin: 0,
-  },
-  pointsGrid: {
-    display: 'flex',
-    flexDirection: 'column',
-    gap: '12px',
-    marginTop: '12px',
-  },
-  pointGroupLabel: {
-    fontSize: '12px',
-    fontWeight: '700',
-    color: '#09090b',
-    display: 'block',
-    marginBottom: '6px',
-  },
-  tagRow: {
-    display: 'flex',
-    flexWrap: 'wrap',
-    gap: '6px',
-  },
-  tagAddressed: {
-    display: 'inline-flex',
-    alignItems: 'center',
-    gap: '5px',
-    fontSize: '12px',
-    fontWeight: '600',
-    backgroundColor: '#ffffff',
-    color: '#09090b',
-    border: '1px solid #d4d4d8',
-    padding: '4px 10px',
-    borderRadius: '6px',
-  },
-  tagMissed: {
-    display: 'inline-flex',
-    alignItems: 'center',
-    gap: '5px',
-    fontSize: '12px',
-    fontWeight: '500',
-    backgroundColor: '#ffffff',
-    color: '#71717a',
-    border: '1px solid #e4e4e7',
-    padding: '4px 10px',
-    borderRadius: '6px',
-  },
-  overallScoreBanner: {
-    display: 'flex',
-    alignItems: 'center',
-    gap: '24px',
-    padding: '16px 20px',
-    backgroundColor: '#fafafa',
-    border: '1px solid #e4e4e7',
-    borderRadius: '10px',
-    marginBottom: '20px',
-    flexWrap: 'wrap',
-  },
-  overallScoreLeft: {
-    display: 'flex',
-    flexDirection: 'column',
-    borderRight: '1px solid #e4e4e7',
-    paddingRight: '24px',
-    minWidth: '120px',
-  },
-  overallScoreLabel: {
-    fontSize: '11px',
-    fontWeight: '800',
-    letterSpacing: '0.8px',
-    color: '#71717a',
-  },
-  overallScoreValue: {
-    display: 'flex',
-    alignItems: 'baseline',
-    gap: '4px',
-    marginTop: '4px',
-  },
-  overallScoreNumber: {
-    fontSize: '32px',
-    fontWeight: '900',
-    color: '#09090b',
-    lineHeight: 1,
-  },
-  overallScoreMax: {
-    fontSize: '14px',
-    fontWeight: '600',
-    color: '#71717a',
-  },
-  overallScoreRight: {
-    flex: 1,
-    minWidth: '220px',
-  },
-  verdictLabel: {
-    fontSize: '11px',
-    fontWeight: '800',
-    letterSpacing: '0.8px',
-    color: '#71717a',
-    marginBottom: '4px',
-  },
-  verdictText: {
-    fontSize: '14px',
-    fontWeight: '600',
-    color: '#09090b',
-    lineHeight: '1.5',
-    margin: 0,
-  },
-  contradictionAlertBox: {
-    backgroundColor: '#ffffff',
-    border: '2px solid #09090b',
-    borderLeft: '5px solid #09090b',
-    borderRadius: '8px',
-    padding: '14px 16px',
-    marginTop: '16px',
-  },
-  contradictionHeader: {
-    display: 'flex',
-    alignItems: 'center',
-    gap: '8px',
-    marginBottom: '6px',
-  },
-  contradictionTitle: {
-    fontSize: '12px',
-    fontWeight: '800',
-    letterSpacing: '0.6px',
-    color: '#09090b',
-  },
-  contradictionDesc: {
-    fontSize: '13px',
-    color: '#52525b',
-    margin: '0 0 10px 0',
-    lineHeight: '1.4',
-  },
-  tagContradiction: {
-    display: 'inline-flex',
-    alignItems: 'center',
-    gap: '6px',
-    fontSize: '12px',
-    fontWeight: '700',
-    backgroundColor: '#09090b',
-    color: '#ffffff',
-    padding: '4px 10px',
-    borderRadius: '6px',
-  },
-  citationList: {
-    display: 'flex',
-    flexDirection: 'column',
-    gap: '10px',
-    marginTop: '8px',
-  },
-  citationCard: {
-    backgroundColor: '#ffffff',
-    border: '1px solid #e4e4e7',
-    borderRadius: '6px',
-    padding: '12px 14px',
-  },
-  citationHeader: {
-    display: 'flex',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-    marginBottom: '6px',
-    flexWrap: 'wrap',
-    gap: '6px',
-  },
-  citationRelationSupports: {
-    fontSize: '11px',
-    fontWeight: '800',
-    letterSpacing: '0.5px',
-    backgroundColor: '#09090b',
-    color: '#ffffff',
-    padding: '2px 8px',
-    borderRadius: '4px',
-  },
-  citationRelationContradicts: {
-    fontSize: '11px',
-    fontWeight: '800',
-    letterSpacing: '0.5px',
-    backgroundColor: '#ffffff',
-    color: '#09090b',
-    border: '1.5px solid #09090b',
-    padding: '2px 8px',
-    borderRadius: '4px',
-  },
-  citationSourceId: {
-    fontSize: '11px',
-    color: '#71717a',
-    fontWeight: '500',
-  },
-  citationExcerpt: {
-    fontSize: '13px',
-    lineHeight: '1.5',
-    color: '#27272a',
-    fontStyle: 'italic',
-    borderLeft: '2px solid #e4e4e7',
-    paddingLeft: '10px',
-  },
-  detectedAlertBadge: {
-    display: 'inline-flex',
-    alignItems: 'center',
-    gap: '4px',
-    fontSize: '11px',
-    fontWeight: '800',
-    letterSpacing: '0.5px',
-    backgroundColor: '#09090b',
-    color: '#ffffff',
-    padding: '3px 8px',
-    borderRadius: '100px',
-  },
-  detectedCleanBadge: {
-    display: 'inline-flex',
-    alignItems: 'center',
-    gap: '4px',
-    fontSize: '11px',
-    fontWeight: '700',
-    letterSpacing: '0.5px',
-    backgroundColor: '#f4f4f5',
-    color: '#09090b',
-    border: '1px solid #d4d4d8',
-    padding: '3px 8px',
-    borderRadius: '100px',
-  },
-  claimCountsSummary: {
-    display: 'flex',
-    gap: '10px',
-    marginBottom: '16px',
-    flexWrap: 'wrap',
-  },
-  claimCountPill: {
-    fontSize: '11px',
-    fontWeight: '700',
-    letterSpacing: '0.5px',
-    padding: '4px 10px',
-    borderRadius: '6px',
-    backgroundColor: '#ffffff',
-    border: '1px solid #e4e4e7',
-    color: '#09090b',
-    display: 'inline-flex',
-    alignItems: 'center',
-    gap: '6px',
-  },
-  claimVerificationList: {
-    display: 'flex',
-    flexDirection: 'column',
-    gap: '12px',
-    marginTop: '10px',
-  },
-  claimCard: {
-    backgroundColor: '#ffffff',
-    border: '1px solid #e4e4e7',
-    borderRadius: '8px',
-    padding: '14px 16px',
-    boxShadow: '0 1px 2px rgba(0, 0, 0, 0.02)',
-  },
-  claimCardContradicted: {
-    backgroundColor: '#ffffff',
-    border: '1.5px solid #09090b',
-    borderRadius: '8px',
-    padding: '14px 16px',
-    boxShadow: '0 1px 3px rgba(0, 0, 0, 0.04)',
-  },
-  claimCardUnsupported: {
-    backgroundColor: '#ffffff',
-    border: '1px dashed #a1a1aa',
-    borderRadius: '8px',
-    padding: '14px 16px',
-  },
-  claimHeader: {
-    display: 'flex',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-    marginBottom: '8px',
-    flexWrap: 'wrap',
-    gap: '8px',
-  },
-  claimStatusSupported: {
-    display: 'inline-flex',
-    alignItems: 'center',
-    gap: '5px',
-    fontSize: '11px',
-    fontWeight: '800',
-    letterSpacing: '0.5px',
-    backgroundColor: '#09090b',
-    color: '#ffffff',
-    padding: '3px 9px',
-    borderRadius: '4px',
-  },
-  claimStatusUnsupported: {
-    display: 'inline-flex',
-    alignItems: 'center',
-    gap: '5px',
-    fontSize: '11px',
-    fontWeight: '700',
-    letterSpacing: '0.5px',
-    backgroundColor: '#f4f4f5',
-    color: '#18181b',
-    border: '1px solid #d4d4d8',
-    padding: '3px 9px',
-    borderRadius: '4px',
-  },
-  claimStatusContradicted: {
-    display: 'inline-flex',
-    alignItems: 'center',
-    gap: '5px',
-    fontSize: '11px',
-    fontWeight: '800',
-    letterSpacing: '0.5px',
-    backgroundColor: '#ffffff',
-    color: '#09090b',
-    border: '1.5px solid #09090b',
-    padding: '3px 9px',
-    borderRadius: '4px',
-  },
-  claimText: {
-    fontSize: '14px',
-    fontWeight: '600',
-    color: '#09090b',
-    margin: '0 0 6px 0',
-    lineHeight: '1.5',
-  },
-  claimExplanation: {
-    fontSize: '13px',
-    color: '#52525b',
-    margin: '0 0 8px 0',
-    lineHeight: '1.5',
-  },
-  claimEvidenceExcerpt: {
-    fontSize: '12.5px',
-    lineHeight: '1.5',
-    color: '#27272a',
-    fontStyle: 'italic',
-    borderLeft: '2.5px solid #09090b',
-    paddingLeft: '10px',
-    backgroundColor: '#fafafa',
-    padding: '6px 10px',
-    borderRadius: '0 4px 4px 0',
-  },
-  evidenceIntro: {
-    fontSize: '13px',
-    color: '#71717a',
-    marginBottom: '14px',
-    marginTop: 0,
-  },
-  evidenceCountBadge: {
-    fontSize: '12px',
-    fontWeight: '600',
-    color: '#52525b',
-    backgroundColor: '#ffffff',
-    border: '1px solid #e4e4e7',
-    padding: '3px 8px',
-    borderRadius: '100px',
-  },
-  noEvidenceText: {
-    fontSize: '13px',
-    color: '#71717a',
-    fontStyle: 'italic',
-    padding: '12px',
-    backgroundColor: '#ffffff',
-    border: '1px dashed #d4d4d8',
-    borderRadius: '6px',
-    margin: 0,
-  },
-  evidenceList: {
-    display: 'flex',
-    flexDirection: 'column',
-    gap: '12px',
-  },
-  evidenceItem: {
-    backgroundColor: '#ffffff',
-    border: '1px solid #e4e4e7',
-    borderRadius: '8px',
-    padding: '14px',
-  },
-  evidenceItemHeader: {
-    display: 'flex',
-    alignItems: 'center',
-    gap: '8px',
-    marginBottom: '10px',
-    flexWrap: 'wrap',
-  },
-  similarityBadge: {
-    fontSize: '12px',
-    fontWeight: '800',
-    color: '#09090b',
-    backgroundColor: '#f4f4f5',
-    padding: '2px 8px',
-    borderRadius: '4px',
-  },
-  datasetBadge: {
-    fontSize: '11px',
-    fontWeight: '700',
-    letterSpacing: '0.5px',
-    color: '#ffffff',
-    backgroundColor: '#09090b',
-    padding: '2px 7px',
-    borderRadius: '4px',
-  },
-  evidenceTopicBadge: {
-    fontSize: '11px',
-    fontWeight: '600',
-    color: '#52525b',
-    backgroundColor: '#f4f4f5',
-    padding: '2px 7px',
-    borderRadius: '4px',
-  },
-  sourceIdBadge: {
-    fontSize: '11px',
-    fontWeight: '500',
-    color: '#71717a',
-    marginLeft: 'auto',
-  },
-  evidenceTextQuote: {
-    fontSize: '13.5px',
-    lineHeight: '1.6',
-    color: '#18181b',
-    borderLeft: '3px solid #09090b',
-    paddingLeft: '12px',
-    backgroundColor: '#fafafa',
-    padding: '10px 12px',
-    borderRadius: '0 6px 6px 0',
-  },
   actionBanner: {
     display: 'flex',
     alignItems: 'center',
@@ -797,10 +193,17 @@ const EvaluationHistoryPage: React.FC = () => {
   const { id } = useParams<{ id?: string }>();
   const navigate = useNavigate();
 
-  // List state
+  // List & grouping state
   const [items, setItems] = useState<EvaluationListItem[]>([]);
   const [listLoading, setListLoading] = useState(true);
   const [listError, setListError] = useState<string | null>(null);
+  const [viewMode, setViewMode] = useState<'grouped' | 'flat'>('grouped');
+  const [expandedBatches, setExpandedBatches] = useState<Record<number, boolean>>({});
+
+  // Delete confirmation state
+  const [confirmDeleteItemId, setConfirmDeleteItemId] = useState<number | null>(null);
+  const [confirmDeleteBatchId, setConfirmDeleteBatchId] = useState<number | null>(null);
+  const [deleting, setDeleting] = useState(false);
 
   // Detail state
   const [detail, setDetail] = useState<EvaluationResponse | null>(null);
@@ -835,7 +238,7 @@ const EvaluationHistoryPage: React.FC = () => {
     setListLoading(true);
     setListError(null);
     try {
-      const data = await listEvaluations(1, 25);
+      const data = await listEvaluations(1, 100);
       setItems(data.items);
     } catch (err) {
       setListError(extractApiError(err));
@@ -845,30 +248,49 @@ const EvaluationHistoryPage: React.FC = () => {
   }, []);
 
   useEffect(() => {
-    loadList();
-  }, [loadList]);
+    let cancelled = false;
+    listEvaluations(1, 100)
+      .then((data) => {
+        if (cancelled) return;
+        setItems(data.items);
+        if (selectedId !== null) {
+          const match = data.items.find((it) => it.id === selectedId);
+          if (match?.batch_id) {
+            setExpandedBatches((prev) => ({ ...prev, [match.batch_id!]: true }));
+          }
+        }
+      })
+      .catch((err) => {
+        if (!cancelled) setListError(extractApiError(err));
+      })
+      .finally(() => {
+        if (!cancelled) setListLoading(false);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [selectedId]);
 
   // Load detail on id change
   useEffect(() => {
     if (selectedId === null) {
-      setDetail(null);
       return;
     }
 
     let cancelled = false;
-    setDetailLoading(true);
-    setDetailError(null);
-    setDetail(null);
-
     getEvaluation(selectedId)
       .then((data) => {
-        if (!cancelled) setDetail(data);
+        if (!cancelled) {
+          setDetail(data);
+          setDetailError(null);
+          setDetailLoading(false);
+        }
       })
       .catch((err) => {
-        if (!cancelled) setDetailError(extractApiError(err));
-      })
-      .finally(() => {
-        if (!cancelled) setDetailLoading(false);
+        if (!cancelled) {
+          setDetailError(extractApiError(err));
+          setDetailLoading(false);
+        }
       });
 
     return () => {
@@ -877,7 +299,176 @@ const EvaluationHistoryPage: React.FC = () => {
   }, [selectedId]);
 
   const handleSelectItem = (itemId: number) => {
-    navigate(`/history/${itemId}`);
+    setConfirmDeleteItemId(null);
+    setConfirmDeleteBatchId(null);
+    if (itemId !== selectedId) {
+      setDetailLoading(true);
+      setDetailError(null);
+      navigate(`/history/${itemId}`);
+    }
+  };
+
+  const toggleBatchGroup = (batchId: number) => {
+    setExpandedBatches((prev) => ({ ...prev, [batchId]: !prev[batchId] }));
+  };
+
+  const handleDeleteSubmission = async (targetId: number) => {
+    setDeleting(true);
+    try {
+      await deleteEvaluation(targetId);
+      setItems((prev) => prev.filter((it) => it.id !== targetId));
+      setConfirmDeleteItemId(null);
+      if (selectedId === targetId) {
+        setDetail(null);
+        navigate('/history');
+      }
+    } catch (err) {
+      setEvalError(extractApiError(err));
+    } finally {
+      setDeleting(false);
+    }
+  };
+
+  const handleDeleteBatchGroup = async (batchId: number) => {
+    setDeleting(true);
+    try {
+      const deletingSelected =
+        selectedId !== null && items.some((it) => it.id === selectedId && it.batch_id === batchId);
+      await deleteBatch(batchId);
+      setItems((prev) => prev.filter((it) => it.batch_id !== batchId));
+      setConfirmDeleteBatchId(null);
+      if (deletingSelected) {
+        setDetail(null);
+        navigate('/history');
+      }
+    } catch (err) {
+      setListError(extractApiError(err));
+    } finally {
+      setDeleting(false);
+    }
+  };
+
+  // Build chronological grouped feed merging standalone items and batch accordion groups
+  const groupedEntries = useMemo(() => {
+    type FeedEntry =
+      | { kind: 'single'; item: EvaluationListItem; sortKey: number }
+      | {
+          kind: 'batch';
+          batchId: number;
+          filename: string;
+          items: EvaluationListItem[];
+          latestDate: string;
+          sortKey: number;
+        };
+
+    const batchBuckets = new Map<number, { filename: string; items: EvaluationListItem[] }>();
+    const entries: FeedEntry[] = [];
+
+    for (const item of items) {
+      if (item.batch_id !== null && item.batch_id !== undefined) {
+        let bucket = batchBuckets.get(item.batch_id);
+        if (!bucket) {
+          bucket = {
+            filename: item.batch_filename || `Batch #${item.batch_id}`,
+            items: [],
+          };
+          batchBuckets.set(item.batch_id, bucket);
+          entries.push({
+            kind: 'batch',
+            batchId: item.batch_id,
+            filename: bucket.filename,
+            items: bucket.items,
+            latestDate: item.created_at,
+            sortKey: item.id,
+          });
+        }
+        bucket.items.push(item);
+      } else {
+        entries.push({
+          kind: 'single',
+          item,
+          sortKey: item.id,
+        });
+      }
+    }
+    return entries;
+  }, [items]);
+
+  const renderSubmissionCard = (
+    item: EvaluationListItem,
+    { showBatchName = false, maxQuestionLen = 95 }: { showBatchName?: boolean; maxQuestionLen?: number } = {}
+  ) => {
+    const isSelected = item.id === selectedId;
+    const isConfirmingDelete = confirmDeleteItemId === item.id;
+    return (
+      <li
+        key={item.id}
+        style={{
+          ...styles.listItem,
+          ...(isSelected ? styles.listItemActive : {}),
+        }}
+        onClick={() => handleSelectItem(item.id)}
+      >
+        <div style={styles.itemHeader}>
+          <div style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
+            <span style={styles.itemId}>#{item.id}</span>
+            {item.record_identifier && (
+              <span style={styles.recordTag}>{item.record_identifier}</span>
+            )}
+          </div>
+          <div style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
+            <StatusBadge status={item.status} size="sm" />
+            <button
+              type="button"
+              onClick={(e) => {
+                e.stopPropagation();
+                setConfirmDeleteBatchId(null);
+                setConfirmDeleteItemId(isConfirmingDelete ? null : item.id);
+              }}
+              style={styles.cardTrashBtn}
+              title="Delete record"
+              aria-label={`Delete submission #${item.id}`}
+            >
+              <Trash2 size={13} />
+            </button>
+          </div>
+        </div>
+
+        {isConfirmingDelete && (
+          <div style={styles.inlineConfirmRow} onClick={(e) => e.stopPropagation()}>
+            <span style={styles.inlineConfirmText}>Delete #{item.id}?</span>
+            <div style={{ display: 'flex', gap: '6px' }}>
+              <button
+                type="button"
+                disabled={deleting}
+                onClick={() => handleDeleteSubmission(item.id)}
+                style={styles.inlineConfirmDangerBtn}
+              >
+                {deleting ? 'Deleting…' : 'Confirm'}
+              </button>
+              <button
+                type="button"
+                disabled={deleting}
+                onClick={() => setConfirmDeleteItemId(null)}
+                style={styles.inlineConfirmCancelBtn}
+              >
+                Cancel
+              </button>
+            </div>
+          </div>
+        )}
+
+        <p style={styles.itemQuestion}>{truncate(item.question, maxQuestionLen)}</p>
+        <div style={styles.itemFooter}>
+          <span style={styles.itemDate}>
+            <Clock size={12} />
+            {formatRelativeTime(item.created_at)}
+            {showBatchName && item.batch_filename && ` · ${truncate(item.batch_filename, 18)}`}
+          </span>
+          <ChevronRight size={14} color="#71717a" />
+        </div>
+      </li>
+    );
   };
 
   return (
@@ -891,20 +482,44 @@ const EvaluationHistoryPage: React.FC = () => {
               <span style={styles.countBadge}>{items.length}</span>
             )}
           </div>
-          <button
-            style={styles.refreshBtn}
-            onClick={loadList}
-            disabled={listLoading}
-            title="Refresh history"
-            aria-label="Refresh history"
-          >
-            <RotateCw
-              size={15}
-              style={{
-                animation: listLoading ? 'spin 1s linear infinite' : undefined,
-              }}
-            />
-          </button>
+          <div style={styles.headerControls}>
+            <div style={styles.viewSwitch}>
+              <button
+                type="button"
+                onClick={() => setViewMode('grouped')}
+                style={{
+                  ...styles.viewSwitchBtn,
+                  ...(viewMode === 'grouped' ? styles.viewSwitchBtnActive : {}),
+                }}
+              >
+                Grouped
+              </button>
+              <button
+                type="button"
+                onClick={() => setViewMode('flat')}
+                style={{
+                  ...styles.viewSwitchBtn,
+                  ...(viewMode === 'flat' ? styles.viewSwitchBtnActive : {}),
+                }}
+              >
+                All
+              </button>
+            </div>
+            <button
+              style={styles.refreshBtn}
+              onClick={loadList}
+              disabled={listLoading}
+              title="Refresh history"
+              aria-label="Refresh history"
+            >
+              <RotateCw
+                size={15}
+                style={{
+                  animation: listLoading ? 'spin 1s linear infinite' : undefined,
+                }}
+              />
+            </button>
+          </div>
         </div>
 
         {listLoading && (
@@ -936,32 +551,110 @@ const EvaluationHistoryPage: React.FC = () => {
 
         {!listLoading && items.length > 0 && (
           <ul style={styles.list}>
-            {items.map((item) => {
-              const isSelected = item.id === selectedId;
-              return (
-                <li
-                  key={item.id}
-                  style={{
-                    ...styles.listItem,
-                    ...(isSelected ? styles.listItemActive : {}),
-                  }}
-                  onClick={() => handleSelectItem(item.id)}
-                >
-                  <div style={styles.itemHeader}>
-                    <span style={styles.itemId}>#{item.id}</span>
-                    <StatusBadge status={item.status} size="sm" />
-                  </div>
-                  <p style={styles.itemQuestion}>{truncate(item.question, 95)}</p>
-                  <div style={styles.itemFooter}>
-                    <span style={styles.itemDate}>
-                      <Clock size={12} />
-                      {formatRelativeTime(item.created_at)}
-                    </span>
-                    <ChevronRight size={14} color="#71717a" />
-                  </div>
-                </li>
-              );
-            })}
+            {viewMode === 'flat'
+              ? items.map((item) => renderSubmissionCard(item, { showBatchName: true }))
+              : groupedEntries.map((entry) => {
+                  if (entry.kind === 'single') {
+                    return renderSubmissionCard(entry.item);
+                  }
+
+                  const isExpanded = Boolean(expandedBatches[entry.batchId]);
+                  const containsSelected = entry.items.some((it) => it.id === selectedId);
+                  const isConfirmingBatchDelete = confirmDeleteBatchId === entry.batchId;
+
+                  return (
+                    <li key={`batch-${entry.batchId}`} style={styles.batchGroupWrapper}>
+                      {/* Notification-style collapsible batch bar */}
+                      <div
+                        role="button"
+                        tabIndex={0}
+                        onClick={() => toggleBatchGroup(entry.batchId)}
+                        onKeyDown={(e) => {
+                          if (e.key === 'Enter' || e.key === ' ') {
+                            e.preventDefault();
+                            toggleBatchGroup(entry.batchId);
+                          }
+                        }}
+                        style={{
+                          ...styles.batchGroupBar,
+                          ...(containsSelected && !isExpanded ? styles.batchGroupBarHighlighted : {}),
+                        }}
+                      >
+                        <div style={styles.batchBarLeft}>
+                          <div style={styles.batchIconBox}>
+                            <Layers size={14} color="#09090b" />
+                          </div>
+                          <div style={styles.batchTextBlock}>
+                            <div style={styles.batchTitleRow}>
+                              <span style={styles.batchFilename} title={entry.filename}>
+                                {entry.filename}
+                              </span>
+                              <span style={styles.batchCountPill}>{entry.items.length}</span>
+                            </div>
+                            <span style={styles.batchMetaText}>
+                              Batch #{entry.batchId} &middot; {formatRelativeTime(entry.latestDate)}
+                            </span>
+                          </div>
+                        </div>
+
+                        <div style={styles.batchBarRight}>
+                          <button
+                            type="button"
+                            onClick={(e) => {
+                              e.stopPropagation();
+                              setConfirmDeleteItemId(null);
+                              setConfirmDeleteBatchId(
+                                isConfirmingBatchDelete ? null : entry.batchId
+                              );
+                            }}
+                            style={styles.cardTrashBtn}
+                            title={`Delete entire Batch #${entry.batchId}`}
+                            aria-label={`Delete Batch #${entry.batchId}`}
+                          >
+                            <Trash2 size={13} />
+                          </button>
+                          <span style={styles.chevronBox}>
+                            {isExpanded ? <ChevronDown size={16} /> : <ChevronRight size={16} />}
+                          </span>
+                        </div>
+                      </div>
+
+                      {isConfirmingBatchDelete && (
+                        <div style={{ ...styles.inlineConfirmRow, marginTop: '6px' }}>
+                          <span style={styles.inlineConfirmText}>
+                            Delete batch &amp; {entry.items.length} items?
+                          </span>
+                          <div style={{ display: 'flex', gap: '6px' }}>
+                            <button
+                              type="button"
+                              disabled={deleting}
+                              onClick={() => handleDeleteBatchGroup(entry.batchId)}
+                              style={styles.inlineConfirmDangerBtn}
+                            >
+                              {deleting ? 'Deleting…' : 'Confirm'}
+                            </button>
+                            <button
+                              type="button"
+                              disabled={deleting}
+                              onClick={() => setConfirmDeleteBatchId(null)}
+                              style={styles.inlineConfirmCancelBtn}
+                            >
+                              Cancel
+                            </button>
+                          </div>
+                        </div>
+                      )}
+
+                      {isExpanded && (
+                        <ul style={styles.nestedList}>
+                          {entry.items.map((item) =>
+                            renderSubmissionCard(item, { maxQuestionLen: 85 })
+                          )}
+                        </ul>
+                      )}
+                    </li>
+                  );
+                })}
           </ul>
         )}
       </aside>
@@ -999,17 +692,50 @@ const EvaluationHistoryPage: React.FC = () => {
           </div>
         )}
 
-        {detail && !detailLoading && (
+        {selectedId !== null && detail && !detailLoading && (
           <div style={styles.detailContainer}>
             {/* Detail Top Header */}
             <div style={styles.detailHeader}>
-              <div style={styles.detailTitleGroup}>
-                <div style={styles.detailIdPill}>
-                  <Hash size={14} />
-                  <span>{detail.id}</span>
+              <div style={styles.detailHeaderTop}>
+                <div style={styles.detailTitleGroup}>
+                  <div style={styles.detailIdPill}>
+                    <Hash size={14} />
+                    <span>{detail.id}</span>
+                  </div>
+                  <h1 style={styles.detailTitle}>Evaluation Record</h1>
+                  <StatusBadge status={detail.status} size="md" />
                 </div>
-                <h1 style={styles.detailTitle}>Evaluation Record</h1>
-                <StatusBadge status={detail.status} size="md" />
+
+                {confirmDeleteItemId === detail.id ? (
+                  <div style={styles.detailDeleteConfirm}>
+                    <span style={styles.inlineConfirmText}>Delete this record?</span>
+                    <button
+                      type="button"
+                      disabled={deleting}
+                      onClick={() => handleDeleteSubmission(detail.id)}
+                      style={styles.inlineConfirmDangerBtn}
+                    >
+                      {deleting ? 'Deleting…' : 'Yes, Delete'}
+                    </button>
+                    <button
+                      type="button"
+                      disabled={deleting}
+                      onClick={() => setConfirmDeleteItemId(null)}
+                      style={styles.inlineConfirmCancelBtn}
+                    >
+                      Cancel
+                    </button>
+                  </div>
+                ) : (
+                  <button
+                    type="button"
+                    onClick={() => setConfirmDeleteItemId(detail.id)}
+                    style={styles.detailDeleteBtn}
+                  >
+                    <Trash2 size={14} />
+                    <span>Delete</span>
+                  </button>
+                )}
               </div>
 
               <div style={styles.detailMetaRow}>
@@ -1028,435 +754,11 @@ const EvaluationHistoryPage: React.FC = () => {
             )}
 
             {detail.evaluation_result ? (
-              /* Multi-Agent Evaluation Results Dashboard */
-              <div style={resultStyles.resultsContainer}>
-                <div style={resultStyles.resultsHeader}>
-                  <div>
-                    <div style={resultStyles.resultsPill}>
-                      <Zap size={13} color="#09090b" />
-                      <span>MILESTONE 2.3 EVALUATION REPORT</span>
-                    </div>
-                    <h2 style={resultStyles.resultsTitle}>Evaluation Results</h2>
-                    <p style={resultStyles.resultsSubtitle}>
-                      Calculated by Relevance, Accuracy & Hallucination Detection Agents & Knowledge Base Retrieval
-                    </p>
-                  </div>
-                  <button
-                    onClick={handleRunEvaluation}
-                    disabled={evaluating}
-                    style={resultStyles.rerunBtn}
-                  >
-                    <RotateCw
-                      size={14}
-                      style={{ animation: evaluating ? 'spin 1s linear infinite' : undefined }}
-                    />
-                    <span>{evaluating ? 'Evaluating…' : 'Re-run Evaluation'}</span>
-                  </button>
-                </div>
-
-                {/* Overall Composite Score Banner */}
-                {detail.evaluation_result.overall_score !== undefined &&
-                  detail.evaluation_result.overall_score !== null && (
-                    <div style={resultStyles.overallScoreBanner}>
-                      <div style={resultStyles.overallScoreLeft}>
-                        <span style={resultStyles.overallScoreLabel}>COMPOSITE SCORE</span>
-                        <div style={resultStyles.overallScoreValue}>
-                          <span style={resultStyles.overallScoreNumber}>
-                            {detail.evaluation_result.overall_score.toFixed(1)}
-                          </span>
-                          <span style={resultStyles.overallScoreMax}>/ 10.0</span>
-                        </div>
-                      </div>
-                      <div style={resultStyles.overallScoreRight}>
-                        <div style={resultStyles.verdictLabel}>VERDICT</div>
-                        <p style={resultStyles.verdictText}>
-                          {detail.evaluation_result.verdict || 'Evaluation completed'}
-                        </p>
-                      </div>
-                    </div>
-                  )}
-
-                {/* Relevance Judge Card */}
-                {detail.evaluation_result.relevance && (
-                  <div style={resultStyles.card}>
-                    <div style={resultStyles.cardHeader}>
-                      <div style={resultStyles.cardBadgeGroup}>
-                        <span style={resultStyles.cardTypeTag}>RELEVANCE JUDGE AGENT</span>
-                        <span
-                          style={{
-                            ...resultStyles.classificationBadge,
-                            ...getRelevanceBadgeStyle(detail.evaluation_result.relevance.classification),
-                          }}
-                        >
-                          {detail.evaluation_result.relevance.classification.replace('_', ' ').toUpperCase()}
-                        </span>
-                      </div>
-
-                      <div style={resultStyles.scoreBox}>
-                        <span style={resultStyles.scoreNumber}>
-                          {detail.evaluation_result.relevance.score.toFixed(1)}
-                        </span>
-                        <span style={resultStyles.scoreMax}>/ 10.0</span>
-                      </div>
-                    </div>
-
-                    <div style={resultStyles.metaInfoRow}>
-                      <span style={resultStyles.metaPill}>
-                        Confidence: {detail.evaluation_result.relevance.confidence.toUpperCase()}
-                      </span>
-                      <span style={resultStyles.metaPill}>
-                        Model: {detail.evaluation_result.relevance.evaluator_model}
-                      </span>
-                    </div>
-
-                    <div style={resultStyles.reasoningBox}>
-                      <h5 style={resultStyles.sectionSubtitle}>Assessment Reasoning</h5>
-                      <p style={resultStyles.reasoningText}>
-                        {detail.evaluation_result.relevance.reasoning}
-                      </p>
-                    </div>
-
-                    {/* Addressed & Missed Key Points */}
-                    {((detail.evaluation_result.relevance.key_points_addressed?.length ?? 0) > 0 ||
-                      (detail.evaluation_result.relevance.key_points_missed?.length ?? 0) > 0) && (
-                      <div style={resultStyles.pointsGrid}>
-                        {(detail.evaluation_result.relevance.key_points_addressed?.length ?? 0) > 0 && (
-                          <div>
-                            <span style={resultStyles.pointGroupLabel}>Key Points Addressed:</span>
-                            <div style={resultStyles.tagRow}>
-                              {detail.evaluation_result.relevance.key_points_addressed.map((pt, idx) => (
-                                <span key={idx} style={resultStyles.tagAddressed}>
-                                  <Check size={12} strokeWidth={2.5} />
-                                  <span>{pt}</span>
-                                </span>
-                              ))}
-                            </div>
-                          </div>
-                        )}
-
-                        {(detail.evaluation_result.relevance.key_points_missed?.length ?? 0) > 0 && (
-                          <div>
-                            <span style={resultStyles.pointGroupLabel}>Key Points Missed / Ignored:</span>
-                            <div style={resultStyles.tagRow}>
-                              {detail.evaluation_result.relevance.key_points_missed.map((pt, idx) => (
-                                <span key={idx} style={resultStyles.tagMissed}>
-                                  <span>• {pt}</span>
-                                </span>
-                              ))}
-                            </div>
-                          </div>
-                        )}
-                      </div>
-                    )}
-                  </div>
-                )}
-
-                {/* Accuracy Judge Card (Milestone 2.2) */}
-                {detail.evaluation_result.accuracy && (
-                  <div style={resultStyles.card}>
-                    <div style={resultStyles.cardHeader}>
-                      <div style={resultStyles.cardBadgeGroup}>
-                        <span style={resultStyles.cardTypeTag}>ACCURACY JUDGE AGENT</span>
-                        <span
-                          style={{
-                            ...resultStyles.classificationBadge,
-                            ...getAccuracyBadgeStyle(detail.evaluation_result.accuracy.classification),
-                          }}
-                        >
-                          {detail.evaluation_result.accuracy.classification.replace('_', ' ').toUpperCase()}
-                        </span>
-                      </div>
-
-                      <div style={resultStyles.scoreBox}>
-                        <span style={resultStyles.scoreNumber}>
-                          {detail.evaluation_result.accuracy.score.toFixed(1)}
-                        </span>
-                        <span style={resultStyles.scoreMax}>/ 10.0</span>
-                      </div>
-                    </div>
-
-                    <div style={resultStyles.metaInfoRow}>
-                      <span style={resultStyles.metaPill}>
-                        Confidence: {detail.evaluation_result.accuracy.confidence.toUpperCase()}
-                      </span>
-                      <span style={resultStyles.metaPill}>
-                        Model: {detail.evaluation_result.accuracy.evaluator_model}
-                      </span>
-                    </div>
-
-                    <div style={resultStyles.reasoningBox}>
-                      <h5 style={resultStyles.sectionSubtitle}>Assessment Reasoning</h5>
-                      <p style={resultStyles.reasoningText}>
-                        {detail.evaluation_result.accuracy.reasoning}
-                      </p>
-                    </div>
-
-                    {/* Contradictory Claims Alert */}
-                    {(detail.evaluation_result.accuracy.contradictory_claims?.length ?? 0) > 0 && (
-                      <div style={resultStyles.contradictionAlertBox}>
-                        <div style={resultStyles.contradictionHeader}>
-                          <AlertTriangle size={15} color="#09090b" strokeWidth={2.5} />
-                          <span style={resultStyles.contradictionTitle}>
-                            CRITICAL FACTUAL CONTRADICTION DETECTED
-                          </span>
-                        </div>
-                        <p style={resultStyles.contradictionDesc}>
-                          The candidate response asserts claims that are directly disproven or contradicted by the reference knowledge base:
-                        </p>
-                        <div style={resultStyles.tagRow}>
-                          {detail.evaluation_result.accuracy.contradictory_claims.map((claim, idx) => (
-                            <span key={idx} style={resultStyles.tagContradiction}>
-                              <X size={12} strokeWidth={2.5} />
-                              <span>{claim}</span>
-                            </span>
-                          ))}
-                        </div>
-                      </div>
-                    )}
-
-                    {/* Verified Factual Claims */}
-                    {(detail.evaluation_result.accuracy.correct_claims?.length ?? 0) > 0 && (
-                      <div style={{ marginTop: '14px' }}>
-                        <span style={resultStyles.pointGroupLabel}>Verified Factual Claims:</span>
-                        <div style={resultStyles.tagRow}>
-                          {detail.evaluation_result.accuracy.correct_claims.map((claim, idx) => (
-                            <span key={idx} style={resultStyles.tagAddressed}>
-                              <Check size={12} strokeWidth={2.5} />
-                              <span>{claim}</span>
-                            </span>
-                          ))}
-                        </div>
-                      </div>
-                    )}
-
-                    {/* Grounding & Evidence Citations */}
-                    {(detail.evaluation_result.accuracy.supporting_evidence?.length ?? 0) > 0 && (
-                      <div style={{ marginTop: '16px' }}>
-                        <span style={resultStyles.pointGroupLabel}>Grounding Citations:</span>
-                        <div style={resultStyles.citationList}>
-                          {detail.evaluation_result.accuracy.supporting_evidence.map((cit, idx) => (
-                            <div key={idx} style={resultStyles.citationCard}>
-                              <div style={resultStyles.citationHeader}>
-                                <span
-                                  style={
-                                    cit.relation === 'contradicts'
-                                      ? resultStyles.citationRelationContradicts
-                                      : resultStyles.citationRelationSupports
-                                  }
-                                >
-                                  {cit.relation.toUpperCase()}
-                                </span>
-                                <span style={resultStyles.citationSourceId}>
-                                  Source: {cit.source_id}
-                                </span>
-                              </div>
-                              <div style={resultStyles.citationExcerpt}>"{cit.excerpt}"</div>
-                            </div>
-                          ))}
-                        </div>
-                      </div>
-                    )}
-                  </div>
-                )}
-
-                {/* Hallucination Detection Agent Card (Milestone 2.3) */}
-                {detail.evaluation_result.hallucination && (
-                  <div style={resultStyles.card}>
-                    <div style={resultStyles.cardHeader}>
-                      <div style={resultStyles.cardBadgeGroup}>
-                        <span style={resultStyles.cardTypeTag}>HALLUCINATION DETECTION AGENT</span>
-                        <span
-                          style={{
-                            ...resultStyles.classificationBadge,
-                            ...getHallucinationBadgeStyle(detail.evaluation_result.hallucination.severity),
-                          }}
-                        >
-                          {detail.evaluation_result.hallucination.severity.toUpperCase()} HALLUCINATION RISK
-                        </span>
-                        {detail.evaluation_result.hallucination.hallucination_detected ? (
-                          <span style={resultStyles.detectedAlertBadge}>
-                            <AlertTriangle size={12} strokeWidth={2.5} />
-                            <span>HALLUCINATION DETECTED</span>
-                          </span>
-                        ) : (
-                          <span style={resultStyles.detectedCleanBadge}>
-                            <Check size={12} strokeWidth={2.5} />
-                            <span>GROUNDED / NO HALLUCINATION</span>
-                          </span>
-                        )}
-                      </div>
-
-                      <div style={resultStyles.scoreBox}>
-                        <span style={resultStyles.scoreNumber}>
-                          {detail.evaluation_result.hallucination.score.toFixed(1)}
-                        </span>
-                        <span style={resultStyles.scoreMax}>/ 10.0</span>
-                      </div>
-                    </div>
-
-                    <div style={resultStyles.metaInfoRow}>
-                      <span style={resultStyles.metaPill}>
-                        Confidence: {detail.evaluation_result.hallucination.confidence.toUpperCase()}
-                      </span>
-                      <span style={resultStyles.metaPill}>
-                        Model: {detail.evaluation_result.hallucination.evaluator_model}
-                      </span>
-                      <span style={resultStyles.metaPill}>
-                        Scale: 0.0 (Grounded) — 10.0 (Severe Risk)
-                      </span>
-                    </div>
-
-                    <div style={resultStyles.reasoningBox}>
-                      <h5 style={resultStyles.sectionSubtitle}>Assessment Reasoning</h5>
-                      <p style={resultStyles.reasoningText}>
-                        {detail.evaluation_result.hallucination.reasoning}
-                      </p>
-                    </div>
-
-                    {/* Claims Verification Summary Pills */}
-                    <div style={resultStyles.claimCountsSummary}>
-                      <div style={resultStyles.claimCountPill}>
-                        <span>Total Claims:</span>
-                        <strong>{detail.evaluation_result.hallucination.total_claims}</strong>
-                      </div>
-                      <div style={resultStyles.claimCountPill}>
-                        <Check size={12} strokeWidth={2.5} />
-                        <span>Supported:</span>
-                        <strong>{detail.evaluation_result.hallucination.supported_claims_count}</strong>
-                      </div>
-                      {detail.evaluation_result.hallucination.unsupported_claims_count > 0 && (
-                        <div style={resultStyles.claimCountPill}>
-                          <AlertTriangle size={12} strokeWidth={2.5} />
-                          <span>Unsupported:</span>
-                          <strong>{detail.evaluation_result.hallucination.unsupported_claims_count}</strong>
-                        </div>
-                      )}
-                      {detail.evaluation_result.hallucination.contradicted_claims_count > 0 && (
-                        <div style={{ ...resultStyles.claimCountPill, backgroundColor: '#09090b', color: '#ffffff' }}>
-                          <X size={12} strokeWidth={2.5} />
-                          <span>Contradicted:</span>
-                          <strong>{detail.evaluation_result.hallucination.contradicted_claims_count}</strong>
-                        </div>
-                      )}
-                    </div>
-
-                    {/* Individual Claims Breakdown */}
-                    {(detail.evaluation_result.hallucination.claims?.length ?? 0) > 0 && (
-                      <div style={{ marginTop: '14px' }}>
-                        <span style={resultStyles.pointGroupLabel}>Claim-by-Claim Verification & Grounding:</span>
-                        <div style={resultStyles.claimVerificationList}>
-                          {detail.evaluation_result.hallucination.claims.map((claimItem, idx) => {
-                            const isContradicted = claimItem.status === 'contradicted';
-                            const isUnsupported = claimItem.status === 'unsupported';
-                            const cardStyle = isContradicted
-                              ? resultStyles.claimCardContradicted
-                              : isUnsupported
-                              ? resultStyles.claimCardUnsupported
-                              : resultStyles.claimCard;
-
-                            return (
-                              <div key={idx} style={cardStyle}>
-                                <div style={resultStyles.claimHeader}>
-                                  <div>
-                                    {claimItem.status === 'supported' && (
-                                      <span style={resultStyles.claimStatusSupported}>
-                                        <Check size={11} strokeWidth={2.5} />
-                                        <span>SUPPORTED</span>
-                                      </span>
-                                    )}
-                                    {claimItem.status === 'unsupported' && (
-                                      <span style={resultStyles.claimStatusUnsupported}>
-                                        <AlertTriangle size={11} strokeWidth={2.5} />
-                                        <span>UNSUPPORTED / UNVERIFIED</span>
-                                      </span>
-                                    )}
-                                    {claimItem.status === 'contradicted' && (
-                                      <span style={resultStyles.claimStatusContradicted}>
-                                        <X size={11} strokeWidth={2.5} />
-                                        <span>CONTRADICTED</span>
-                                      </span>
-                                    )}
-                                  </div>
-                                  {claimItem.source_id && (
-                                    <span style={resultStyles.citationSourceId}>
-                                      Source: {claimItem.source_id}
-                                    </span>
-                                  )}
-                                </div>
-
-                                <p style={resultStyles.claimText}>
-                                  "{claimItem.claim}"
-                                </p>
-
-                                <p style={resultStyles.claimExplanation}>
-                                  {claimItem.explanation}
-                                </p>
-
-                                {claimItem.evidence_excerpt && (
-                                  <div style={resultStyles.claimEvidenceExcerpt}>
-                                    Reference Ground Truth: "{claimItem.evidence_excerpt}"
-                                  </div>
-                                )}
-                              </div>
-                            );
-                          })}
-                        </div>
-                      </div>
-                    )}
-                  </div>
-                )}
-
-                {/* ChromaDB RAG Retrieved Evidence Card */}
-                <div style={resultStyles.card}>
-                  <div style={resultStyles.cardHeader}>
-                    <div style={resultStyles.cardBadgeGroup}>
-                      <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
-                        <Database size={16} color="#09090b" />
-                        <span style={resultStyles.cardTypeTag}>RETRIEVED KNOWLEDGE BASE EVIDENCE (CHROMADB)</span>
-                      </div>
-                    </div>
-                    <span style={resultStyles.evidenceCountBadge}>
-                      {detail.evaluation_result.retrieved_evidence?.length || 0} chunks extracted
-                    </span>
-                  </div>
-
-                  <p style={resultStyles.evidenceIntro}>
-                    Top semantically matching passages retrieved from TruthfulQA & SQuAD knowledge base:
-                  </p>
-
-                  {(!detail.evaluation_result.retrieved_evidence ||
-                    detail.evaluation_result.retrieved_evidence.length === 0) ? (
-                    <p style={resultStyles.noEvidenceText}>
-                      No relevant benchmark passages matched the query with similarity ≥ 25%.
-                    </p>
-                  ) : (
-                    <div style={resultStyles.evidenceList}>
-                      {detail.evaluation_result.retrieved_evidence.map((chunk, idx) => (
-                        <div key={chunk.chunk_id || idx} style={resultStyles.evidenceItem}>
-                          <div style={resultStyles.evidenceItemHeader}>
-                            <span style={resultStyles.similarityBadge}>
-                              {(chunk.similarity_score * 100).toFixed(1)}% Match
-                            </span>
-                            <span style={resultStyles.datasetBadge}>
-                              {chunk.dataset_name.toUpperCase()}
-                            </span>
-                            {chunk.title && (
-                              <span style={resultStyles.evidenceTopicBadge}>{chunk.title}</span>
-                            )}
-                            {chunk.category && !chunk.title && (
-                              <span style={resultStyles.evidenceTopicBadge}>Topic: {chunk.category}</span>
-                            )}
-                            <span style={resultStyles.sourceIdBadge}>#{chunk.source_record_id}</span>
-                          </div>
-                          <div style={resultStyles.evidenceTextQuote}>
-                            {chunk.text}
-                          </div>
-                        </div>
-                      ))}
-                    </div>
-                  )}
-                </div>
-              </div>
+              <EvaluationResultsView
+                result={detail.evaluation_result}
+                onRerun={handleRunEvaluation}
+                evaluating={evaluating}
+              />
             ) : (
               /* Run Evaluation Action Banner */
               <div style={resultStyles.actionBanner}>
@@ -1467,7 +769,7 @@ const EvaluationHistoryPage: React.FC = () => {
                   <div>
                     <h4 style={resultStyles.actionBannerTitle}>Ready for Automated Evaluation</h4>
                     <p style={resultStyles.actionBannerDesc}>
-                      Run the multi-agent pipeline: retrieve factual benchmark evidence from ChromaDB and evaluate prompt-response relevance.
+                      Run the full Milestone 3 pipeline: retrieve benchmark evidence from ChromaDB and evaluate Relevance, Accuracy, Hallucination Risk, Completeness, and Verdict.
                     </p>
                   </div>
                 </div>
@@ -1561,6 +863,181 @@ const styles: Record<string, React.CSSProperties> = {
     justifyContent: 'center',
     transition: 'background-color 0.15s',
   },
+  headerControls: {
+    display: 'flex',
+    alignItems: 'center',
+    gap: '8px',
+  },
+  viewSwitch: {
+    display: 'inline-flex',
+    backgroundColor: '#f4f4f5',
+    borderRadius: '6px',
+    padding: '2px',
+    border: '1px solid #e4e4e7',
+  },
+  viewSwitchBtn: {
+    border: 'none',
+    backgroundColor: 'transparent',
+    color: '#52525b',
+    fontSize: '11.5px',
+    fontWeight: '600',
+    padding: '4px 9px',
+    borderRadius: '4px',
+    cursor: 'pointer',
+  },
+  viewSwitchBtnActive: {
+    backgroundColor: '#09090b',
+    color: '#ffffff',
+  },
+  batchGroupWrapper: {
+    display: 'flex',
+    flexDirection: 'column',
+  },
+  batchGroupBar: {
+    display: 'flex',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    gap: '10px',
+    padding: '12px 14px',
+    backgroundColor: '#ffffff',
+    border: '1px solid #e4e4e7',
+    borderRadius: '8px',
+    cursor: 'pointer',
+    boxShadow: '0 1px 2px rgba(0, 0, 0, 0.02)',
+    transition: 'all 0.15s ease',
+  },
+  batchGroupBarHighlighted: {
+    border: '1.5px solid #09090b',
+    backgroundColor: '#fafafa',
+  },
+  batchBarLeft: {
+    display: 'flex',
+    alignItems: 'center',
+    gap: '10px',
+    minWidth: 0,
+    flex: 1,
+  },
+  batchIconBox: {
+    width: '30px',
+    height: '30px',
+    borderRadius: '6px',
+    backgroundColor: '#f4f4f5',
+    border: '1px solid #e4e4e7',
+    display: 'flex',
+    alignItems: 'center',
+    justifyContent: 'center',
+    flexShrink: 0,
+  },
+  batchTextBlock: {
+    display: 'flex',
+    flexDirection: 'column',
+    minWidth: 0,
+    flex: 1,
+  },
+  batchTitleRow: {
+    display: 'flex',
+    alignItems: 'center',
+    gap: '6px',
+  },
+  batchFilename: {
+    fontSize: '13.5px',
+    fontWeight: '700',
+    color: '#09090b',
+    whiteSpace: 'nowrap',
+    overflow: 'hidden',
+    textOverflow: 'ellipsis',
+  },
+  batchCountPill: {
+    fontSize: '10.5px',
+    fontWeight: '800',
+    padding: '1px 6px',
+    borderRadius: '100px',
+    backgroundColor: '#09090b',
+    color: '#ffffff',
+    flexShrink: 0,
+  },
+  batchMetaText: {
+    fontSize: '11.5px',
+    color: '#71717a',
+    marginTop: '2px',
+  },
+  batchBarRight: {
+    display: 'flex',
+    alignItems: 'center',
+    gap: '4px',
+    flexShrink: 0,
+  },
+  chevronBox: {
+    display: 'flex',
+    alignItems: 'center',
+    color: '#52525b',
+    paddingLeft: '2px',
+  },
+  nestedList: {
+    listStyle: 'none',
+    margin: '6px 0 4px 12px',
+    padding: '0 0 0 10px',
+    borderLeft: '2px solid #d4d4d8',
+    display: 'flex',
+    flexDirection: 'column',
+    gap: '6px',
+  },
+  recordTag: {
+    fontSize: '10.5px',
+    fontWeight: '700',
+    color: '#52525b',
+    backgroundColor: '#f4f4f5',
+    border: '1px solid #e4e4e7',
+    padding: '1px 6px',
+    borderRadius: '4px',
+  },
+  cardTrashBtn: {
+    background: 'transparent',
+    border: '1px solid transparent',
+    borderRadius: '4px',
+    color: '#71717a',
+    cursor: 'pointer',
+    padding: '4px',
+    display: 'inline-flex',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  inlineConfirmRow: {
+    display: 'flex',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    gap: '8px',
+    padding: '6px 8px',
+    backgroundColor: '#fef2f2',
+    border: '1px solid #fecaca',
+    borderRadius: '6px',
+    marginBottom: '8px',
+  },
+  inlineConfirmText: {
+    fontSize: '12px',
+    fontWeight: '700',
+    color: '#b91c1c',
+  },
+  inlineConfirmDangerBtn: {
+    padding: '3px 9px',
+    fontSize: '11.5px',
+    fontWeight: '700',
+    backgroundColor: '#b91c1c',
+    color: '#ffffff',
+    border: 'none',
+    borderRadius: '4px',
+    cursor: 'pointer',
+  },
+  inlineConfirmCancelBtn: {
+    padding: '3px 9px',
+    fontSize: '11.5px',
+    fontWeight: '600',
+    backgroundColor: '#ffffff',
+    color: '#52525b',
+    border: '1px solid #d4d4d8',
+    borderRadius: '4px',
+    cursor: 'pointer',
+  },
   list: {
     listStyle: 'none',
     overflowY: 'auto',
@@ -1576,12 +1053,13 @@ const styles: Record<string, React.CSSProperties> = {
     cursor: 'pointer',
     backgroundColor: '#ffffff',
     border: '1px solid #e4e4e7',
+    boxShadow: 'none',
     transition: 'all 0.15s ease',
   },
   listItemActive: {
-    borderColor: '#09090b',
-    backgroundColor: '#ffffff',
-    boxShadow: '0 2px 6px rgba(0, 0, 0, 0.06)',
+    border: '1.5px solid #09090b',
+    backgroundColor: '#fafafa',
+    boxShadow: '0 2px 6px rgba(0, 0, 0, 0.08)',
   },
   itemHeader: {
     display: 'flex',
@@ -1712,6 +1190,35 @@ const styles: Record<string, React.CSSProperties> = {
     paddingBottom: '20px',
     borderBottom: '1px solid #e4e4e7',
     marginBottom: '24px',
+  },
+  detailHeaderTop: {
+    display: 'flex',
+    alignItems: 'flex-start',
+    justifyContent: 'space-between',
+    gap: '12px',
+    flexWrap: 'wrap',
+  },
+  detailDeleteBtn: {
+    display: 'inline-flex',
+    alignItems: 'center',
+    gap: '6px',
+    padding: '7px 12px',
+    fontSize: '13px',
+    fontWeight: '600',
+    color: '#b91c1c',
+    backgroundColor: '#ffffff',
+    border: '1px solid #fecaca',
+    borderRadius: '6px',
+    cursor: 'pointer',
+  },
+  detailDeleteConfirm: {
+    display: 'inline-flex',
+    alignItems: 'center',
+    gap: '8px',
+    padding: '5px 10px',
+    backgroundColor: '#fef2f2',
+    border: '1px solid #fecaca',
+    borderRadius: '6px',
   },
   detailTitleGroup: {
     display: 'flex',

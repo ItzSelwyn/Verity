@@ -1,13 +1,14 @@
 import React, { useState } from 'react';
-import { Link } from 'react-router-dom';
+import { Link, useNavigate } from 'react-router-dom';
 import {
   Send,
   RotateCcw,
   CheckCircle2,
   AlertCircle,
   ArrowRight,
+  Zap,
 } from '../components/icons';
-import { submitEvaluation, extractApiError } from '../api/evaluationApi';
+import { submitEvaluation, runSubmissionEvaluation, extractApiError } from '../api/evaluationApi';
 import type { EvaluationSubmitRequest } from '../types/evaluation';
 
 interface FormState {
@@ -48,9 +49,11 @@ const EMPTY_FORM: FormState = {
 };
 
 const NewEvaluationPage: React.FC = () => {
+  const navigate = useNavigate();
   const [form, setForm] = useState<FormState>(EMPTY_FORM);
   const [errors, setErrors] = useState<FormErrors>({});
   const [loading, setLoading] = useState(false);
+  const [runningNow, setRunningNow] = useState(false);
   const [successId, setSuccessId] = useState<number | null>(null);
   const [apiError, setApiError] = useState<string | null>(null);
 
@@ -94,6 +97,41 @@ const NewEvaluationPage: React.FC = () => {
       setApiError(extractApiError(err));
     } finally {
       setLoading(false);
+    }
+  };
+
+  const handleSubmitAndEvaluate = async () => {
+    setApiError(null);
+    setSuccessId(null);
+
+    const validationErrors = validate(form);
+    if (Object.keys(validationErrors).length > 0) {
+      setErrors(validationErrors);
+      return;
+    }
+
+    const payload: EvaluationSubmitRequest = {
+      question: form.question.trim(),
+      ai_response: form.ai_response.trim(),
+    };
+    if (form.reference_answer.trim()) {
+      payload.reference_answer = form.reference_answer.trim();
+    }
+    if (form.source_document.trim()) {
+      payload.source_document = form.source_document.trim();
+    }
+
+    setLoading(true);
+    setRunningNow(true);
+    try {
+      const created = await submitEvaluation(payload);
+      await runSubmissionEvaluation(created.id);
+      navigate(`/history/${created.id}`);
+    } catch (err) {
+      setApiError(extractApiError(err));
+    } finally {
+      setLoading(false);
+      setRunningNow(false);
     }
   };
 
@@ -262,22 +300,44 @@ const NewEvaluationPage: React.FC = () => {
           {/* Actions */}
           <div style={styles.actionsRow}>
             <button
-              type="submit"
+              type="button"
+              onClick={handleSubmitAndEvaluate}
               disabled={loading}
               style={{
                 ...styles.primaryBtn,
                 ...(loading ? styles.btnDisabled : {}),
               }}
             >
-              {loading ? (
+              {runningNow ? (
                 <>
                   <span style={styles.btnSpinner} />
-                  <span>Submitting Evaluation…</span>
+                  <span>Submitting &amp; Evaluating…</span>
                 </>
               ) : (
                 <>
-                  <Send size={16} strokeWidth={2.2} />
-                  <span>Submit Evaluation</span>
+                  <Zap size={16} strokeWidth={2.2} />
+                  <span>Submit &amp; Evaluate</span>
+                </>
+              )}
+            </button>
+
+            <button
+              type="submit"
+              disabled={loading}
+              style={{
+                ...styles.secondaryBtn,
+                ...(loading ? styles.btnDisabled : {}),
+              }}
+            >
+              {loading && !runningNow ? (
+                <>
+                  <span style={{ ...styles.btnSpinner, borderColor: '#d4d4d8', borderTopColor: '#09090b' }} />
+                  <span>Queueing…</span>
+                </>
+              ) : (
+                <>
+                  <Send size={16} strokeWidth={2.0} />
+                  <span>Queue Only</span>
                 </>
               )}
             </button>

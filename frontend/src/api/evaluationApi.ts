@@ -4,6 +4,10 @@ import type {
   EvaluationResponse,
   PaginatedEvaluationsResponse,
   OrchestratedEvaluationResult,
+  BatchEvaluationResponse,
+  BatchListResponse,
+  BatchItemDetail,
+  DashboardSummaryResponse,
 } from '../types/evaluation';
 
 // Base URL comes from the Vite environment variable (set in .env.local)
@@ -51,6 +55,22 @@ export async function listEvaluations(
 }
 
 /**
+ * Delete a single evaluation submission by ID.
+ * DELETE /api/v1/evaluations/{id}
+ */
+export async function deleteEvaluation(id: number): Promise<void> {
+  await api.delete(`/api/v1/evaluations/${id}`);
+}
+
+/**
+ * Delete a batch evaluation run and its linked submissions.
+ * DELETE /api/v1/batch/{batchId}
+ */
+export async function deleteBatch(batchId: number): Promise<void> {
+  await api.delete(`/api/v1/batch/${batchId}`);
+}
+
+/**
  * Run multi-agent evaluation on a stored submission.
  * POST /api/v1/judge/submissions/{id}/evaluate
  */
@@ -60,6 +80,100 @@ export async function runSubmissionEvaluation(
   const response = await api.post<OrchestratedEvaluationResult>(
     `/api/v1/judge/submissions/${id}/evaluate`
   );
+  return response.data;
+}
+
+// ---------------------------------------------------------------------------
+// Milestone 3.4: Batch Evaluation API
+// ---------------------------------------------------------------------------
+
+/**
+ * Upload a CSV file of Q&A pairs for automated batch evaluation.
+ * POST /api/v1/batch/upload
+ */
+export async function uploadBatchCsv(file: File): Promise<BatchEvaluationResponse> {
+  const formData = new FormData();
+  formData.append('file', file);
+  const response = await api.post<BatchEvaluationResponse>('/api/v1/batch/upload', formData, {
+    headers: {
+      'Content-Type': 'multipart/form-data',
+    },
+  });
+  return response.data;
+}
+
+/**
+ * List historical and active batch evaluation runs.
+ * GET /api/v1/batch/
+ */
+export async function listBatches(limit: number = 20): Promise<BatchListResponse> {
+  const response = await api.get<BatchListResponse>('/api/v1/batch/', {
+    params: { limit },
+  });
+  return response.data;
+}
+
+/**
+ * Fetch status, live progress, stats, and row results for a batch evaluation run.
+ * GET /api/v1/batch/{batchId}
+ */
+export async function getBatch(batchId: number): Promise<BatchEvaluationResponse> {
+  const response = await api.get<BatchEvaluationResponse>(`/api/v1/batch/${batchId}`);
+  return response.data;
+}
+
+/**
+ * Fetch detailed multi-agent evaluation results for a single batch row.
+ * GET /api/v1/batch/{batchId}/items/{itemId}
+ */
+export async function getBatchItemDetail(
+  batchId: number,
+  itemId: number
+): Promise<BatchItemDetail> {
+  const response = await api.get<BatchItemDetail>(`/api/v1/batch/${batchId}/items/${itemId}`);
+  return response.data;
+}
+
+/**
+ * URL to download the sample CSV input template.
+ */
+export function getBatchTemplateUrl(): string {
+  return `${BASE_URL}/api/v1/batch/template`;
+}
+
+/**
+ * URL to download a structured PDF report for a batch run.
+ */
+export function getBatchPdfUrl(batchId: number): string {
+  return `${BASE_URL}/api/v1/batch/${batchId}/export/pdf`;
+}
+
+/**
+ * URL to download a structured PDF report for a single evaluation submission.
+ */
+export function getSubmissionPdfUrl(submissionId: number | string): string {
+  return `${BASE_URL}/api/v1/evaluations/${submissionId}/export/pdf`;
+}
+
+export interface DashboardFilterParams {
+  scope?: 'all' | 'single' | 'batch';
+  batch_id?: number;
+  verdict?: string;
+  min_score?: number;
+  max_score?: number;
+  hallucination_only?: boolean;
+}
+
+/**
+ * Fetch aggregated Evaluation Scoring Dashboard metrics.
+ * GET /api/v1/dashboard/summary
+ */
+export async function getDashboardSummary(
+  filters: DashboardFilterParams = {}
+): Promise<DashboardSummaryResponse> {
+  const response = await api.get<DashboardSummaryResponse>('/api/v1/dashboard/summary', {
+    params: filters,
+  });
   return response.data;
 }
 

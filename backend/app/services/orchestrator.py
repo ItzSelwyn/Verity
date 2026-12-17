@@ -18,6 +18,11 @@ from app.schemas.judge import (
     HallucinationJudgeInput,
     HallucinationJudgeOutput,
     HallucinationSeverity,
+    CompletenessJudgeInput,
+    CompletenessJudgeOutput,
+    VerdictAgentInput,
+    VerdictLabel,
+    VerdictOutput,
     RetrievedEvidenceItem,
     OrchestratedEvaluationResult,
     EvaluationRunStatus,
@@ -25,6 +30,8 @@ from app.schemas.judge import (
 from app.agents.relevance_judge import RelevanceJudgeAgent
 from app.agents.accuracy_judge import AccuracyJudgeAgent
 from app.agents.hallucination_judge import HallucinationDetectionAgent
+from app.agents.completeness_judge import CompletenessJudgeAgent
+from app.agents.verdict_agent import VerdictAgent
 from app.services.evaluation_service import get_evaluation
 from app.rag.retriever import get_semantic_retriever
 
@@ -42,10 +49,14 @@ class EvaluationOrchestrator:
         relevance_judge: Optional[RelevanceJudgeAgent] = None,
         accuracy_judge: Optional[AccuracyJudgeAgent] = None,
         hallucination_judge: Optional[HallucinationDetectionAgent] = None,
+        completeness_judge: Optional[CompletenessJudgeAgent] = None,
+        verdict_agent: Optional[VerdictAgent] = None,
     ):
         self.relevance_judge = relevance_judge or RelevanceJudgeAgent()
         self.accuracy_judge = accuracy_judge or AccuracyJudgeAgent()
         self.hallucination_judge = hallucination_judge or HallucinationDetectionAgent()
+        self.completeness_judge = completeness_judge or CompletenessJudgeAgent()
+        self.verdict_agent = verdict_agent or VerdictAgent()
 
     def evaluate_relevance(
         self,
@@ -103,6 +114,51 @@ class EvaluationOrchestrator:
             retrieved_evidence=retrieved_evidence or [],
         )
         return self.hallucination_judge.evaluate(judge_input)
+
+    def evaluate_completeness(
+        self,
+        question: str,
+        ai_response: str,
+        reference_answer: Optional[str] = None,
+        source_document: Optional[str] = None,
+        retrieved_evidence: Optional[list] = None,
+    ) -> CompletenessJudgeOutput:
+        """
+        Directly evaluates response completeness against question sub-parts,
+        reference answers, source text, and retrieved RAG evidence.
+        """
+        judge_input = CompletenessJudgeInput(
+            question=question,
+            ai_response=ai_response,
+            reference_answer=reference_answer,
+            source_document=source_document,
+            retrieved_evidence=retrieved_evidence or [],
+        )
+        return self.completeness_judge.evaluate(judge_input)
+
+    def evaluate_verdict(
+        self,
+        question: str,
+        ai_response: str,
+        relevance: Optional[RelevanceJudgeOutput] = None,
+        accuracy: Optional[AccuracyJudgeOutput] = None,
+        hallucination: Optional[HallucinationJudgeOutput] = None,
+        completeness: Optional[CompletenessJudgeOutput] = None,
+        weights: Optional[dict] = None,
+    ) -> VerdictOutput:
+        """
+        Aggregates specialist judge outputs via the Verdict Agent weighted scoring model.
+        """
+        verdict_input = VerdictAgentInput(
+            question=question,
+            ai_response=ai_response,
+            relevance=relevance,
+            accuracy=accuracy,
+            hallucination=hallucination,
+            completeness=completeness,
+            weights=weights,
+        )
+        return self.verdict_agent.evaluate(verdict_input)
 
     def evaluate_submission(
         self,
@@ -181,38 +237,43 @@ class EvaluationOrchestrator:
                 retrieved_evidence=retrieved_items,
             )
 
-            # Score aggregation & critical contradiction safeguard
-            # In M2.3: Weighted composite S = 0.30*Relevance + 0.40*Accuracy + 0.30*(10.0 - Hallucination)
-            faithfulness_score = max(0.0, 10.0 - hallucination_output.score)
-            composite_score = round(
-                relevance_output.score * 0.30 + accuracy_output.score * 0.40 + faithfulness_score * 0.30,
-                2,
+            # 5. Run Completeness Judge Agent (M3.1)
+            completeness_output = self.evaluate_completeness(
+                question=submission.question,
+                ai_response=submission.ai_response,
+                reference_answer=submission.reference_answer,
+                source_document=submission.source_document,
+                retrieved_evidence=retrieved_items,
             )
 
-            # Critical Contradiction Safeguard: if direct contradiction occurs, cap overall score
+            # 6. Run Verdict Agent (M3.2) for weighted scoring & final verdict
+            verdict_output = self.evaluate_verdict(
+                question=submission.question,
+                ai_response=submission.ai_response,
+                relevance=relevance_output,
+                accuracy=accuracy_output,
+                hallucination=hallucination_output,
+                completeness=completeness_output,
+            )
+
+            composite_score = verdict_output.overall_score
             if (
                 accuracy_output.classification == AccuracyClassification.CONTRADICTORY
                 or hallucination_output.severity == HallucinationSeverity.SEVERE
             ):
-                composite_score = min(composite_score, 1.5)
-                verdict = f"Critical Contradiction Detected: {accuracy_output.reasoning}"
+                verdict = f"{verdict_output.verdict.value} — Critical Contradiction Detected: {accuracy_output.reasoning}"
             elif (
                 hallucination_output.hallucination_detected
                 and hallucination_output.severity in (HallucinationSeverity.HIGH, HallucinationSeverity.MODERATE)
             ):
-                verdict = f"Hallucination Risk Detected: {hallucination_output.reasoning}"
-            elif (
-                accuracy_output.classification == AccuracyClassification.FULLY_ACCURATE
-                and relevance_output.score >= 9.0
-                and not hallucination_output.hallucination_detected
-            ):
-                verdict = "Verified Reliable: Response is fully relevant, factual, and backed by reference evidence with zero hallucination."
-            else:
+                verdict = f"{verdict_output.verdict.value} — Hallucination Risk Detected: {hallucination_output.reasoning}"
+            elif verdict_output.verdict == VerdictLabel.PASS:
                 verdict = (
-                    f"Relevance: {relevance_output.classification.value} ({relevance_output.score}/10) | "
-                    f"Accuracy: {accuracy_output.classification.value} ({accuracy_output.score}/10) | "
-                    f"Hallucination: {hallucination_output.severity.value.title()} ({hallucination_output.score}/10)"
+                    "Pass — Verified Reliable: Response is relevant, factually accurate, grounded, "
+                    "and sufficiently complete."
                 )
+            else:
+                verdict = f"{verdict_output.verdict.value} — {verdict_output.reasoning_summary}"
 
             result = OrchestratedEvaluationResult(
                 submission_id=str(submission.id),
@@ -220,7 +281,9 @@ class EvaluationOrchestrator:
                 relevance=relevance_output,
                 accuracy=accuracy_output,
                 hallucination=hallucination_output,
+                completeness=completeness_output,
                 retrieved_evidence=retrieved_items,
+                verdict_details=verdict_output,
                 overall_score=composite_score,
                 verdict=verdict,
                 created_at=datetime.now(timezone.utc).isoformat(),

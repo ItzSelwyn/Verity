@@ -157,6 +157,9 @@ class EvaluationListItem(BaseModel):
     question: str   # Truncated to 100 chars by the service layer
     status: str
     created_at: datetime
+    batch_id: Optional[int] = None
+    batch_filename: Optional[str] = None
+    record_identifier: Optional[str] = None
 
     model_config = {"from_attributes": True}
 

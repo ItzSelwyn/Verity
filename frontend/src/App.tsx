@@ -2,6 +2,8 @@ import { BrowserRouter, Routes, Route, Navigate } from 'react-router-dom';
 import Layout from './components/Layout';
 import NewEvaluationPage from './pages/NewEvaluationPage';
 import EvaluationHistoryPage from './pages/EvaluationHistoryPage';
+import BatchEvaluationPage from './pages/BatchEvaluationPage';
+import DashboardPage from './pages/DashboardPage';
 
 /**
  * Root application component.
@@ -23,6 +25,12 @@ function App() {
 
           {/* History with detail panel open for a specific submission */}
           <Route path="/history/:id" element={<EvaluationHistoryPage />} />
+
+          {/* Batch Evaluation module */}
+          <Route path="/batch" element={<BatchEvaluationPage />} />
+
+          {/* Evaluation Scoring Dashboard */}
+          <Route path="/dashboard" element={<DashboardPage />} />
         </Routes>
       </Layout>
     </BrowserRouter>

@@ -18,7 +18,7 @@ from app.core.config import DATABASE_URL
 # because FastAPI can serve requests from multiple threads.
 engine = create_engine(
     DATABASE_URL,
-    connect_args={"check_same_thread": False},
+    connect_args={"check_same_thread": False, "timeout": 30},
 )
 
 # -----------------------------------------------------------------
@@ -38,6 +38,11 @@ Base = declarative_base()
 # -----------------------------------------------------------------
 # FastAPI dependency
 # -----------------------------------------------------------------
+def get_session_factory():
+    """Provide the SQLAlchemy session factory (overridable in tests for background tasks)."""
+    return SessionLocal
+
+
 def get_db():
     """
     Provide a database session for a single request.

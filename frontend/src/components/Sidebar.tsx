@@ -1,6 +1,6 @@
 import React, { useState, useEffect } from 'react';
 import { NavLink } from 'react-router-dom';
-import { PlusCircle, History, PanelLeftClose, PanelLeftOpen } from './icons';
+import { PlusCircle, History, Layers, BarChart3, PanelLeftClose, PanelLeftOpen } from './icons';
 
 /**
  * Collapsible Sidebar Navigation for Verity.
@@ -95,6 +95,32 @@ const Sidebar: React.FC = () => {
         </NavLink>
 
         <NavLink
+          to="/batch"
+          title={collapsed ? 'Batch Evaluation' : undefined}
+          style={({ isActive }) => ({
+            ...styles.navLink,
+            ...(collapsed ? styles.navLinkCollapsed : {}),
+            ...(isActive ? styles.navLinkActive : styles.navLinkInactive),
+          })}
+        >
+          {({ isActive }) => (
+            <>
+              <span
+                style={{
+                  ...styles.iconWrapper,
+                  color: isActive ? '#ffffff' : '#09090b',
+                }}
+              >
+                <Layers size={20} strokeWidth={2.2} />
+              </span>
+              {!collapsed && (
+                <span style={styles.navText}>Batch Evaluation</span>
+              )}
+            </>
+          )}
+        </NavLink>
+
+        <NavLink
           to="/history"
           title={collapsed ? 'Evaluation History' : undefined}
           style={({ isActive }) => ({
@@ -115,6 +141,32 @@ const Sidebar: React.FC = () => {
               </span>
               {!collapsed && (
                 <span style={styles.navText}>Evaluation History</span>
+              )}
+            </>
+          )}
+        </NavLink>
+
+        <NavLink
+          to="/dashboard"
+          title={collapsed ? 'Scoring Dashboard' : undefined}
+          style={({ isActive }) => ({
+            ...styles.navLink,
+            ...(collapsed ? styles.navLinkCollapsed : {}),
+            ...(isActive ? styles.navLinkActive : styles.navLinkInactive),
+          })}
+        >
+          {({ isActive }) => (
+            <>
+              <span
+                style={{
+                  ...styles.iconWrapper,
+                  color: isActive ? '#ffffff' : '#09090b',
+                }}
+              >
+                <BarChart3 size={20} strokeWidth={2.2} />
+              </span>
+              {!collapsed && (
+                <span style={styles.navText}>Scoring Dashboard</span>
               )}
             </>
           )}

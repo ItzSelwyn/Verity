@@ -10,6 +10,7 @@ from typing import Optional, Tuple, List
 
 from sqlalchemy.orm import Session
 
+from app.models.batch import BatchEvaluationItem, BatchEvaluationRun
 from app.models.evaluation import EvaluationSubmission
 from app.schemas.evaluation import EvaluationSubmitRequest, EvaluationListItem
 
@@ -101,6 +102,24 @@ def list_evaluations(
         .all()
     )
 
+    row_ids = [r.id for r in rows]
+    batch_meta_by_sub: dict[int, tuple[int, str, str]] = {}
+    if row_ids:
+        linked = (
+            db.query(
+                BatchEvaluationItem.submission_id,
+                BatchEvaluationItem.batch_id,
+                BatchEvaluationItem.record_identifier,
+                BatchEvaluationRun.filename,
+            )
+            .join(BatchEvaluationRun, BatchEvaluationItem.batch_id == BatchEvaluationRun.id)
+            .filter(BatchEvaluationItem.submission_id.in_(row_ids))
+            .all()
+        )
+        for sub_id, b_id, rec_id, fname in linked:
+            if sub_id is not None:
+                batch_meta_by_sub[sub_id] = (b_id, fname, rec_id)
+
     # Build lightweight list items, truncating the question preview
     items = [
         EvaluationListItem(
@@ -108,8 +127,33 @@ def list_evaluations(
             question=row.question[:100],  # Truncate to 100 chars
             status=row.status,
             created_at=row.created_at,
+            batch_id=batch_meta_by_sub[row.id][0] if row.id in batch_meta_by_sub else None,
+            batch_filename=batch_meta_by_sub[row.id][1] if row.id in batch_meta_by_sub else None,
+            record_identifier=batch_meta_by_sub[row.id][2] if row.id in batch_meta_by_sub else None,
         )
         for row in rows
     ]
 
     return items, total
+
+
+def delete_evaluation(db: Session, submission_id: int) -> bool:
+    """
+    Delete an evaluation submission by ID, safely unlinking any referencing batch item.
+    Returns True if deleted, False if not found.
+    """
+    submission = (
+        db.query(EvaluationSubmission)
+        .filter(EvaluationSubmission.id == submission_id)
+        .first()
+    )
+    if submission is None:
+        return False
+
+    db.query(BatchEvaluationItem).filter(
+        BatchEvaluationItem.submission_id == submission_id
+    ).update({"submission_id": None}, synchronize_session=False)
+
+    db.delete(submission)
+    db.commit()
+    return True

@@ -15,6 +15,10 @@ from app.schemas.judge import (
     AccuracyJudgeOutput,
     HallucinationJudgeInput,
     HallucinationJudgeOutput,
+    CompletenessJudgeInput,
+    CompletenessJudgeOutput,
+    VerdictAgentInput,
+    VerdictOutput,
     OrchestratedEvaluationResult,
 )
 from app.services.orchestrator import get_evaluation_orchestrator, EvaluationOrchestrator
@@ -112,6 +116,70 @@ def evaluate_hallucination(
         raise HTTPException(
             status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
             detail=f"Hallucination detection encountered an unexpected error: {str(e)}",
+        )
+
+
+@router.post(
+    "/completeness",
+    response_model=CompletenessJudgeOutput,
+    status_code=status.HTTP_200_OK,
+    summary="Evaluate Response Completeness",
+    description="Assesses whether an AI response addresses all sub-questions, constraints, and expected reference aspects.",
+)
+def evaluate_completeness(
+    input_data: CompletenessJudgeInput,
+    orchestrator: EvaluationOrchestrator = Depends(get_evaluation_orchestrator),
+) -> CompletenessJudgeOutput:
+    """
+    Directly evaluates response completeness against question sub-parts,
+    reference answers, source text, and RAG evidence.
+    """
+    try:
+        return orchestrator.evaluate_completeness(
+            question=input_data.question,
+            ai_response=input_data.ai_response,
+            reference_answer=input_data.reference_answer,
+            source_document=input_data.source_document,
+            retrieved_evidence=input_data.retrieved_evidence,
+        )
+    except Exception as e:
+        logger.error(f"Completeness evaluation failed: {e}", exc_info=True)
+        raise HTTPException(
+            status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
+            detail=f"Completeness evaluation encountered an unexpected error: {str(e)}",
+        )
+
+
+@router.post(
+    "/verdict",
+    response_model=VerdictOutput,
+    status_code=status.HTTP_200_OK,
+    summary="Compute Weighted Verdict",
+    description="Combines dimension judge outputs using weighted scoring and safeguards to produce a final verdict.",
+)
+def evaluate_verdict(
+    input_data: VerdictAgentInput,
+    orchestrator: EvaluationOrchestrator = Depends(get_evaluation_orchestrator),
+) -> VerdictOutput:
+    """
+    Combines individual judge outputs into a weighted overall score,
+    Pass / Needs Improvement / Fail verdict, and consolidated reasoning summary.
+    """
+    try:
+        return orchestrator.evaluate_verdict(
+            question=input_data.question,
+            ai_response=input_data.ai_response,
+            relevance=input_data.relevance,
+            accuracy=input_data.accuracy,
+            hallucination=input_data.hallucination,
+            completeness=input_data.completeness,
+            weights=input_data.weights,
+        )
+    except Exception as e:
+        logger.error(f"Verdict aggregation failed: {e}", exc_info=True)
+        raise HTTPException(
+            status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
+            detail=f"Verdict aggregation encountered an unexpected error: {str(e)}",
         )
 
 

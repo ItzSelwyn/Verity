@@ -17,6 +17,7 @@ from app.schemas.judge import (
     ConfidenceLevel,
 )
 from app.agents.llm_client import BaseLLMClient, get_llm_client
+from app.agents.text_utils import clean_reference_passage as _clean_reference_passage
 from app.rag.embedder import get_embedding_service
 
 logger = logging.getLogger(__name__)
@@ -68,32 +69,6 @@ def _classify_hallucination_severity(score: float, has_contradiction: bool = Fal
     if score >= 1.0:
         return HallucinationSeverity.LOW
     return HallucinationSeverity.NONE
-
-
-def _clean_reference_passage(text: str) -> str:
-    """Strips benchmark prompt headers like 'Question:', 'Verified Truth:', etc."""
-    cleaned = text
-    truth_match = re.search(
-        r"Verified Truth:\s*(.*?)(?:\s+Topic:|\s+Source Reference:|\s+Alternative Correct Answers:|$)",
-        cleaned,
-        re.DOTALL | re.IGNORECASE,
-    )
-    if truth_match:
-        return truth_match.group(1).strip()
-
-    cleaned = re.sub(
-        r"^(?:Question|Prompt):\s*.*?(?:\n|\b(?:Verified Truth|Answer|Truth):\s*)",
-        "",
-        cleaned,
-        flags=re.DOTALL | re.IGNORECASE,
-    )
-    cleaned = re.sub(
-        r"\b(?:Topic|Source Reference|Alternative Correct Answers|Incorrect Answers):\s*.*",
-        "",
-        cleaned,
-        flags=re.IGNORECASE,
-    )
-    return cleaned.strip()
 
 
 class HallucinationDetectionAgent:

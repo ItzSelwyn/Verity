@@ -8,7 +8,7 @@ VerityAI is an AI-powered response evaluation platform designed to assess the re
 
 The platform uses a multi-agent evaluation architecture combined with Retrieval-Augmented Generation (RAG) to identify hallucinations, verify factual claims against reference knowledge, and generate structured evaluation reports.
 
-> **Project Status:** Milestone 1 — Foundation & Evaluation Understanding (In Progress)
+> **Project Status:** Milestone 4 Complete — Full End-to-End Platform (Dashboard, PDF Export, Batch & Single Evaluation, Validation Suite)
 
 ---
 
@@ -69,14 +69,15 @@ flowchart TD
 
 | Component             | Technology                        |
 | --------------------- | --------------------------------- |
-| Frontend              | React.js, Vite                    |
+| Frontend              | React.js, TypeScript, Vite        |
 | Backend               | Python, FastAPI                   |
 | AI / NLP              | Python, Hugging Face Transformers |
 | Embeddings            | Sentence Transformers             |
 | Vector Database       | ChromaDB                          |
 | Dataset Processing    | Hugging Face Datasets             |
+| PDF Generation        | ReportLab, pypdf                  |
 | Evaluation Frameworks | RAGAS, TruLens                    |
-| Input Storage         | SQLite                            |
+| Input Storage         | SQLite (SQLAlchemy)               |
 | Version Control       | Git, GitHub                       |
 
 ## 📚 Reference Knowledge Base
@@ -116,19 +117,35 @@ The knowledge base will include:
 - [x] **M2.3 — Hallucination Detection Agent**: Fine-grained proposition splitting, atomic claim verification (`supported`, `unsupported`, `contradicted`), per-claim reasoning & citations, severity bands (`none`, `low`, `moderate`, `high`, `severe`), and weighted composite scoring ($S = 0.30R + 0.40A + 0.30(10-H)$).
 - [x] **M2.4 — Agent Evaluation & Consistency Validation**: 26-case benchmark evaluation suite (TruthfulQA, SQuAD, curated facts), 100% precision/recall on hallucination detection, consistency validation across syntactic variations ($\Delta = 0.042$), and reasoning quality verification.
 
+### Milestone 3 — Completeness, Verdict, Results Display & Batch Evaluation
+
+- [x] **M3.1 — Completeness Judge Agent**: Prompt sub-question & constraint decomposition, reference/RAG expectation extraction, polarity & entity/year guards, 0–10 rubric (`fully_complete`, `mostly_complete`, `partially_complete`, `substantially_incomplete`, `incomplete`), and REST API (`POST /api/v1/judge/completeness`).
+- [x] **M3.2 — Verdict Agent & Weighted Evaluation**: Weighted scoring model ($S = 0.25R + 0.35A + 0.25(10-H) + 0.15C$), critical-failure safeguards with transparent raw-score tracking, consolidated reasoning summary, and `Pass` / `Needs Improvement` / `Fail` verdicts (`POST /api/v1/judge/verdict`).
+- [x] **M3.3 — Per-Dimension Scoring Display**: Unified `EvaluationResultsView` displaying weighted score, verdict badge, 4-dimension quick summary strip, reasoning, citations, claim-level hallucination flags, and aspect-level completeness coverage.
+- [x] **M3.4 — Batch Evaluation Module**: CSV upload with column alias resolution, non-blocking row validation, live progress polling, per-row error isolation, aggregated batch statistics, filterable results table, and inspection modal (`/batch`, `/api/v1/batch/*`).
+
+### Milestone 4 — Evaluation Dashboard, Report Export, E2E Testing & Demonstration
+
+- [x] **M4.1 — Evaluation Scoring Dashboard**: Redesigned analytics dashboard (`/dashboard`, `GET /api/v1/dashboard/summary`) showing 4 primary KPIs, Verdict donut chart, sorted Dimension Performance bars, Common Evaluation Failures, Batch Analytics comparison/trends, collapsible Advanced Evaluation Analytics, and filters.
+- [x] **M4.2 — Evaluation Report Export**: ReportLab PDF generation (`GET /api/v1/batch/{id}/export/pdf`, `GET /api/v1/evaluations/{id}/export/pdf`) with executive KPI tables, vector dimension bar charts, improvement recommendations, and full per-response breakdowns.
+- [x] **M4.3 — End-to-End Testing & System Validation**: Full pytest suite validating single/batch workflows, RAG fallback resilience, dashboard mathematical parity, PDF export parsing, and 20-row scalability benchmarks.
+- [x] **M4.4 — Technical Documentation & Two-System Demonstration**: Complete architecture docs, final project report, and empirical comparison of two AI response sources (`demo_datasets/`, `scripts/run_two_systems_demo.py`).
+
 ### Current Implementation Status
 
 | Component | Status | Details |
 |---|---|---|
 | **Evaluation Input Module (Backend)** | ✅ Implemented | FastAPI endpoints for `POST /evaluations/`, `GET /evaluations/{id}`, `GET /evaluations/`, and `/health` with Pydantic validation and SQLite persistence via SQLAlchemy. |
-| **Evaluation Input UI (Frontend)** | ✅ Implemented | React + Vite application with modern black-and-white aesthetic, collapsible icon sidebar, New Evaluation form, client-side validation, loading/error states, and Evaluation History viewer. |
-| **Reference Knowledge Base & RAG** | ✅ Implemented (M1.4) | Chunking pipeline (500 tokens, 75 overlap), embedding service (`all-MiniLM-L6-v2`, 384-d normalized), persistent ChromaDB vector store, TruthfulQA + SQuAD ingestion pipeline, curated factual ground-truth benchmarks, semantic retrieval service with similarity scoring and provenance packaging, and REST API endpoints (`/api/v1/retrieval/query`, `/api/v1/retrieval/status`). |
-| **Relevance Judge Agent & Orchestrator** | ✅ Implemented (M2.1) | Relevance Judge Agent evaluating directness and intent on a 0–10 scale (`fully_relevant`, `mostly_relevant`, `partially_relevant`, `off_topic`, `unrelated`), pluggable LLM/deterministic fallback engine, and Evaluation Orchestrator (`POST /api/v1/judge/relevance`, `POST /api/v1/judge/submissions/{id}/evaluate`). |
-| **Accuracy Judge Agent & Fact Checker** | ✅ Implemented (M2.2) | Accuracy Judge Agent evaluating factual correctness against ground-truth reference answers and/or ChromaDB RAG chunks on a 0–10 scale (`fully_accurate`, `mostly_accurate`, `partially_accurate`, `largely_inaccurate`, `contradictory`), claim breakdown, critical contradiction safeguards, evidence citations, and REST API (`POST /api/v1/judge/accuracy`). |
-| **Hallucination Detection Agent** | ✅ Implemented (M2.3) | Hallucination Detection Agent evaluating claim grounding on a 0–10 risk scale, atomic sentence proposition parser, per-claim status classification (`supported`, `unsupported`, `contradicted`), per-claim reasoning with reference grounding excerpts, severity scoring, and REST API (`POST /api/v1/judge/hallucination`). |
-| **Agent Consistency & Benchmark Validation** | ✅ Implemented (M2.4) | 26-case benchmark validation suite (`benchmark_dataset.py`, `validator.py`), automated runner CLI, 100% precision & recall for hallucination detection, score consistency validation ($\Delta \le 0.042$), and reasoning quality audit. |
-| **Automated Test Suite** | ✅ Implemented | 70 unit, integration, and benchmark tests covering submission CRUD, input validation, chunking, embeddings, vector indexing, semantic retrieval, relevance judge, accuracy judge, hallucination judge, and consistency validation using pytest. |
-| **Subsequent Milestones** | ⏳ Next Up | Milestone 3: Completeness Judge Agent & Verdict Agent. |
+| **Evaluation UI & Results Display (Frontend)** | ✅ Implemented | React + TypeScript + Vite app featuring New Evaluation (`Submit & Evaluate` / `Queue Only`), Batch Evaluation (`/batch`), Evaluation History (collapsible batch accordion groups, inline delete controls, and `EvaluationResultsView`), and Scoring Dashboard (`/dashboard`). |
+| **Reference Knowledge Base & RAG** | ✅ Implemented (M1.4) | Chunking pipeline (500 tokens, 75 overlap), embedding service (`all-MiniLM-L6-v2`, 384-d normalized), persistent ChromaDB vector store, TruthfulQA + SQuAD + curated ground-truth ingestion, and semantic retrieval (`/api/v1/retrieval/*`). |
+| **Relevance Judge Agent** | ✅ Implemented (M2.1) | Evaluates prompt-response alignment on a 0–10 scale with reasoning and key-point coverage (`POST /api/v1/judge/relevance`). |
+| **Accuracy Judge Agent** | ✅ Implemented (M2.2) | Verifies factual correctness against reference answers and ChromaDB RAG evidence with citations and contradiction safeguards (`POST /api/v1/judge/accuracy`). |
+| **Hallucination Detection Agent** | ✅ Implemented (M2.3) | Decomposes responses into atomic claims (`supported`, `unsupported`, `contradicted`) with severity scoring (`POST /api/v1/judge/hallucination`). |
+| **Completeness Judge Agent** | ✅ Implemented (M3.1) | Evaluates requirement & reference coverage with polarity/entity/year guards (`POST /api/v1/judge/completeness`). |
+| **Verdict Agent & Orchestrator** | ✅ Implemented (M3.2) | Aggregates all 4 dimensions via $0.25R + 0.35A + 0.25(10-H) + 0.15C$ with critical-failure safeguards (`POST /api/v1/judge/verdict`, `POST /api/v1/judge/submissions/{id}/evaluate`). |
+| **Batch Evaluation Module** | ✅ Implemented (M3.4) | CSV preprocessing, isolated error handling, live progress polling, aggregated stats, record inspection, and batch deletion (`/api/v1/batch/*`). |
+| **Scoring Dashboard & PDF Export** | ✅ Implemented (M4.1–4.2) | Aggregated analytics API & redesigned modular dashboard (`/api/v1/dashboard/summary`), plus ReportLab PDF export for batch and single evaluations. |
+| **Automated Test Suite** | ✅ Implemented (M4.3) | 96 passing pytest unit, integration, consistency, PDF export, and E2E validation tests (`test_evaluation`, `test_rag`, `test_*_judge`, `test_verdict_agent`, `test_batch_evaluation`, `test_e2e_m4`). |
 
 ## 📁 Project Structure
 
@@ -139,21 +156,27 @@ Verity/
 │   ├── app/
 │   │   ├── agents/
 │   │   │   ├── accuracy_judge.py       # Accuracy Judge Agent (factuality verification & citations)
+│   │   │   ├── completeness_judge.py   # Completeness Judge Agent (requirement & omission detection)
 │   │   │   ├── hallucination_judge.py  # Hallucination Detection Agent (claim decomposition & grounding)
 │   │   │   ├── llm_client.py           # Unified LLM provider client (OpenAI, Gemini, Local)
-│   │   │   └── relevance_judge.py      # Relevance Judge Agent (0-10 calibrated scale)
+│   │   │   ├── relevance_judge.py      # Relevance Judge Agent (0-10 calibrated scale)
+│   │   │   ├── text_utils.py           # Unicode normalization, polarity, entity & token helpers
+│   │   │   └── verdict_agent.py        # Verdict Agent (weighted scoring & critical safeguards)
 │   │   ├── benchmarks/
 │   │   │   ├── benchmark_dataset.py    # 26-case representative evaluation test suite (M2.4)
 │   │   │   └── validator.py            # Automated benchmark evaluation & consistency engine
 │   │   ├── api/
 │   │   │   └── routes/
-│   │   │       ├── evaluation.py       # API endpoints (/evaluations/, /health)
+│   │   │       ├── batch.py            # Batch CSV upload, progress & PDF export (/api/v1/batch/)
+│   │   │       ├── dashboard.py        # Dashboard analytics endpoints (/api/v1/dashboard/)
+│   │   │       ├── evaluation.py       # Evaluation CRUD & single PDF export (/evaluations/)
 │   │   │       ├── judge.py            # Judge evaluation endpoints (/api/v1/judge/)
 │   │   │       └── retrieval.py        # Semantic retrieval API endpoints (/api/v1/retrieval/)
 │   │   ├── core/
 │   │   │   ├── config.py               # Settings (paths, DB URLs, model configs)
 │   │   │   └── database.py             # SQLAlchemy engine, session maker, get_db dependency
 │   │   ├── models/
+│   │   │   ├── batch.py                # BatchEvaluationRun & BatchEvaluationItem ORM models
 │   │   │   └── evaluation.py           # EvaluationSubmission SQLAlchemy ORM model
 │   │   ├── rag/
 │   │   │   ├── chunker.py              # Text chunker (500 tokens, 75 overlap)
@@ -162,70 +185,51 @@ Verity/
 │   │   │   ├── retriever.py            # SemanticRetriever with scoring & provenance
 │   │   │   └── vector_store.py         # ChromaVectorStore wrapper with persistence
 │   │   ├── schemas/
+│   │   │   ├── batch.py                # Pydantic schemas for CSV batch evaluation
+│   │   │   ├── dashboard.py            # Pydantic schemas for dashboard analytics
 │   │   │   ├── evaluation.py           # Pydantic request & response schemas for submissions
-│   │   │   ├── judge.py                # Pydantic schemas for judge inputs, outputs & status
+│   │   │   ├── judge.py                # Pydantic schemas for all 4 judges & Verdict Agent
 │   │   │   └── retrieval.py            # Pydantic request & response schemas for retrieval
 │   │   ├── services/
+│   │   │   ├── batch_service.py        # CSV parsing, validation, orchestration & stats
+│   │   │   ├── dashboard_service.py    # Aggregated analytics, trends & distributions
 │   │   │   ├── evaluation_service.py   # Database query and persistence business logic
-│   │   │   └── orchestrator.py         # Evaluation Orchestrator (coordinates RAG & all 3 agents)
+│   │   │   ├── orchestrator.py         # Evaluation Orchestrator (RAG + 4 Judges + Verdict)
+│   │   │   └── report_service.py       # ReportLab PDF evaluation report generator
 │   │   └── main.py                     # FastAPI app creation, CORS middleware, lifespan
 │   ├── scripts/
 │   │   ├── ingest_knowledge_base.py    # CLI script to ingest benchmark datasets into ChromaDB
 │   │   └── run_benchmark_validation.py # CLI runner for M2.4 benchmark validation suite
 │   ├── tests/
-│   │   ├── test_accuracy_judge.py      # 9 pytest tests for factual accuracy & citations
-│   │   ├── test_benchmark_validation.py# 5 pytest tests for benchmark metrics & consistency
-│   │   ├── test_evaluation.py          # 23 pytest tests for submission CRUD & validation
-│   │   ├── test_hallucination_judge.py # 8 pytest tests for claim decomposition & hallucination severity
-│   │   ├── test_rag.py                 # 12 pytest tests for chunking, embeddings, ChromaDB, & retrieval
-│   │   └── test_relevance_judge.py     # 13 pytest tests for relevance scoring, LLM judge & orchestration
-│   │   ├── api/
-│   │   │   └── routes/
-│   │   │       ├── evaluation.py       # API endpoints (/evaluations/, /health)
-│   │   │       ├── judge.py            # Judge evaluation endpoints (/api/v1/judge/)
-│   │   │       └── retrieval.py        # Semantic retrieval API endpoints (/api/v1/retrieval/)
-│   │   ├── core/
-│   │   │   ├── config.py               # Settings (paths, DB URLs, model configs)
-│   │   │   └── database.py             # SQLAlchemy engine, session maker, get_db dependency
-│   │   ├── models/
-│   │   │   └── evaluation.py           # EvaluationSubmission SQLAlchemy ORM model
-│   │   ├── rag/
-│   │   │   ├── chunker.py              # Text chunker (500 tokens, 75 overlap)
-│   │   │   ├── embedder.py             # EmbeddingService (all-MiniLM-L6-v2, 384-d normalized)
-│   │   │   ├── ingestion.py            # Benchmark ingestion (TruthfulQA + SQuAD + Curated Facts)
-│   │   │   ├── retriever.py            # SemanticRetriever with scoring & provenance
-│   │   │   └── vector_store.py         # ChromaVectorStore wrapper with persistence
-│   │   ├── schemas/
-│   │   │   ├── evaluation.py           # Pydantic request & response schemas for submissions
-│   │   │   ├── judge.py                # Pydantic schemas for judge inputs, outputs & status
-│   │   │   └── retrieval.py            # Pydantic request & response schemas for retrieval
-│   │   ├── services/
-│   │   │   ├── evaluation_service.py   # Database query and persistence business logic
-│   │   │   └── orchestrator.py         # Evaluation Orchestrator (coordinates RAG & all 3 agents)
-│   │   └── main.py                     # FastAPI app creation, CORS middleware, lifespan
-│   ├── scripts/
-│   │   └── ingest_knowledge_base.py    # CLI script to ingest benchmark datasets into ChromaDB
-│   ├── tests/
-│   │   ├── test_accuracy_judge.py      # 9 pytest tests for factual accuracy & citations
-│   │   ├── test_evaluation.py          # 23 pytest tests for submission CRUD & validation
-│   │   ├── test_hallucination_judge.py # 8 pytest tests for claim decomposition & hallucination severity
-│   │   ├── test_rag.py                 # 12 pytest tests for chunking, embeddings, ChromaDB, & retrieval
-│   │   └── test_relevance_judge.py     # 13 pytest tests for relevance scoring, LLM judge & orchestration
+│   │   ├── test_accuracy_judge.py      # Factual accuracy & citations tests
+│   │   ├── test_batch_evaluation.py    # Batch CSV parsing, error isolation & stats tests
+│   │   ├── test_benchmark_validation.py# Benchmark metrics & consistency tests
+│   │   ├── test_completeness_judge.py  # Completeness, polarity, entity & RAG filtering tests
+│   │   ├── test_e2e_m4.py              # M4 E2E workflows, dashboard parity, PDF & scale tests
+│   │   ├── test_evaluation.py          # Submission CRUD & validation tests
+│   │   ├── test_hallucination_judge.py # Claim decomposition & hallucination severity tests
+│   │   ├── test_rag.py                 # Chunking, embeddings, ChromaDB & retrieval tests
+│   │   ├── test_relevance_judge.py     # Relevance scoring, LLM judge & orchestration tests
+│   │   └── test_verdict_agent.py       # Weighted scoring & verdict threshold tests
 │   ├── requirements.txt                # Python backend dependencies
 │   └── .env.example                    # Example backend environment configuration
 │
 ├── frontend/
 │   ├── src/
 │   │   ├── api/
-│   │   │   └── evaluationApi.ts        # Axios-based API client for backend endpoints
+│   │   │   └── evaluationApi.ts        # Axios-based API client for all backend endpoints
 │   │   ├── components/
+│   │   │   ├── dashboard/              # Modular Scoring Dashboard sections (KPIs, charts, telemetry)
+│   │   │   ├── EvaluationResultsView.tsx # Per-dimension scoring, claims, omissions & verdict UI
 │   │   │   ├── icons.tsx               # Minimalist bespoke SVG icons
 │   │   │   ├── Layout.tsx              # Main application shell with collapsible sidebar
-│   │   │   ├── Sidebar.tsx             # Collapsible sidebar with Verity branding
-│   │   │   └── StatusBadge.tsx         # Visual status pill (pending, running, etc.)
+│   │   │   ├── Sidebar.tsx             # Collapsible sidebar navigation
+│   │   │   └── StatusBadge.tsx         # Visual status pill
 │   │   ├── pages/
-│   │   │   ├── NewEvaluationPage.tsx   # Evaluation submission form with validation
-│   │   │   └── EvaluationHistoryPage.tsx # Submissions list with side-by-side details
+│   │   │   ├── BatchEvaluationPage.tsx # CSV batch upload, progress, stats & inspection modal
+│   │   │   ├── DashboardPage.tsx       # Redesigned Evaluation Scoring Dashboard
+│   │   │   ├── EvaluationHistoryPage.tsx # Grouped batch accordion, delete controls & report viewer
+│   │   │   └── NewEvaluationPage.tsx   # Evaluation submission form
 │   │   ├── types/
 │   │   │   └── evaluation.ts           # TypeScript data interfaces
 │   │   ├── App.tsx                     # React Router configuration
@@ -235,11 +239,16 @@ Verity/
 │   ├── .env.example                    # Frontend environment template (VITE_API_BASE_URL)
 │   └── vite.config.ts                  # Vite configuration
 │
-├── docs/                               # Research & architecture documentation
+├── demo_datasets/                      # Sample AI system CSV datasets for M4.4 comparison
+├── scripts/
+│   └── run_two_systems_demo.py         # Automated two-system evaluation & PDF comparison runner
+├── docs/                               # Architecture, dataset, research & final project reports
 │   ├── architecture/
 │   ├── datasets/
+│   ├── reports/                        # Final project report & two-system demonstration PDFs
 │   └── research/
 │
+├── sample_batch_evaluation.csv         # 10-row sample CSV for testing Batch Evaluation
 ├── README.md
 └── .gitignore
 ```
@@ -318,7 +327,7 @@ Verity/
 
 ## 📌 Current Status
 
-VerityAI is currently in its foundation stage. Research, architecture design, input module development, and reference knowledge base implementation are the initial development priorities.
+VerityAI is feature-complete across Milestones 1–4, providing single and batch CSV evaluation, ChromaDB RAG verification, 4 specialist judge agents, weighted verdict aggregation, interactive dashboard analytics, and structured PDF report export.
 
 ---
 

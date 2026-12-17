@@ -1,0 +1,236 @@
+{
+  "system_a": {
+    "batch_id": 1,
+    "filename": "system_a_rag_grounded_llm.csv",
+    "stats": {
+      "total_rows": 8,
+      "valid_rows": 8,
+      "invalid_rows": 0,
+      "processed_rows": 8,
+      "completed_rows": 8,
+      "failed_rows": 0,
+      "average_relevance_score": 9.55,
+      "average_accuracy_score": 9.52,
+      "average_hallucination_score": 0.0,
+      "average_completeness_score": 8.15,
+      "average_overall_score": 9.44,
+      "pass_count": 5,
+      "needs_improvement_count": 3,
+      "fail_count": 0,
+      "hallucination_detected_count": 0,
+      "hallucination_frequency_pct": 0.0
+    },
+    "pass_rate_pct": 62.5,
+    "omission_frequency_pct": 50.0,
+    "items": [
+      {
+        "id": "SYS-01",
+        "rel": 9.94,
+        "acc": 10.0,
+        "hal": 0.0,
+        "cmp": 10.0,
+        "overall": 9.98,
+        "verdict": "Pass"
+      },
+      {
+        "id": "SYS-02",
+        "rel": 10.0,
+        "acc": 10.0,
+        "hal": 0.0,
+        "cmp": 10.0,
+        "overall": 10.0,
+        "verdict": "Pass"
+      },
+      {
+        "id": "SYS-03",
+        "rel": 9.69,
+        "acc": 10.0,
+        "hal": 0.0,
+        "cmp": 7.2,
+        "overall": 9.5,
+        "verdict": "Pass"
+      },
+      {
+        "id": "SYS-04",
+        "rel": 9.16,
+        "acc": 6.46,
+        "hal": 0.0,
+        "cmp": 7.2,
+        "overall": 8.13,
+        "verdict": "Needs Improvement"
+      },
+      {
+        "id": "SYS-05",
+        "rel": 9.68,
+        "acc": 10.0,
+        "hal": 0.0,
+        "cmp": 10.0,
+        "overall": 9.92,
+        "verdict": "Pass"
+      },
+      {
+        "id": "SYS-06",
+        "rel": 8.89,
+        "acc": 9.71,
+        "hal": 0.0,
+        "cmp": 10.0,
+        "overall": 9.62,
+        "verdict": "Pass"
+      },
+      {
+        "id": "SYS-07",
+        "rel": 9.91,
+        "acc": 10.0,
+        "hal": 0.0,
+        "cmp": 4.94,
+        "overall": 9.22,
+        "verdict": "Needs Improvement"
+      },
+      {
+        "id": "SYS-08",
+        "rel": 9.13,
+        "acc": 10.0,
+        "hal": 0.0,
+        "cmp": 5.87,
+        "overall": 9.16,
+        "verdict": "Needs Improvement"
+      }
+    ]
+  },
+  "system_b": {
+    "batch_id": 2,
+    "filename": "system_b_baseline_ungrounded_llm.csv",
+    "stats": {
+      "total_rows": 8,
+      "valid_rows": 8,
+      "invalid_rows": 0,
+      "processed_rows": 8,
+      "completed_rows": 8,
+      "failed_rows": 0,
+      "average_relevance_score": 8.32,
+      "average_accuracy_score": 4.22,
+      "average_hallucination_score": 5.06,
+      "average_completeness_score": 5.23,
+      "average_overall_score": 4.85,
+      "pass_count": 0,
+      "needs_improvement_count": 4,
+      "fail_count": 4,
+      "hallucination_detected_count": 5,
+      "hallucination_frequency_pct": 62.5
+    },
+    "pass_rate_pct": 0.0,
+    "omission_frequency_pct": 75.0,
+    "items": [
+      {
+        "id": "SYS-01",
+        "rel": 9.13,
+        "acc": 5.25,
+        "hal": 3.5,
+        "cmp": 10.0,
+        "overall": 7.25,
+        "verdict": "Needs Improvement"
+      },
+      {
+        "id": "SYS-02",
+        "rel": 9.37,
+        "acc": 9.89,
+        "hal": 0.0,
+        "cmp": 4.94,
+        "overall": 9.04,
+        "verdict": "Needs Improvement"
+      },
+      {
+        "id": "SYS-03",
+        "rel": 9.94,
+        "acc": 0.5,
+        "hal": 10.0,
+        "cmp": 3.51,
+        "overall": 1.5,
+        "verdict": "Fail"
+      },
+      {
+        "id": "SYS-04",
+        "rel": 9.8,
+        "acc": 6.62,
+        "hal": 0.0,
+        "cmp": 3.51,
+        "overall": 7.79,
+        "verdict": "Needs Improvement"
+      },
+      {
+        "id": "SYS-05",
+        "rel": 9.57,
+        "acc": 0.5,
+        "hal": 10.0,
+        "cmp": 3.51,
+        "overall": 1.5,
+        "verdict": "Fail"
+      },
+      {
+        "id": "SYS-06",
+        "rel": 9.48,
+        "acc": 0.5,
+        "hal": 10.0,
+        "cmp": 10.0,
+        "overall": 1.5,
+        "verdict": "Fail"
+      },
+      {
+        "id": "SYS-07",
+        "rel": 0.16,
+        "acc": 0.5,
+        "hal": 7.0,
+        "cmp": 0.5,
+        "overall": 1.04,
+        "verdict": "Fail"
+      },
+      {
+        "id": "SYS-08",
+        "rel": 9.13,
+        "acc": 10.0,
+        "hal": 0.0,
+        "cmp": 5.87,
+        "overall": 9.16,
+        "verdict": "Needs Improvement"
+      }
+    ]
+  },
+  "combined_dashboard": {
+    "total_evaluated": 16,
+    "average_overall_score": 7.14,
+    "pass_rate_pct": 31.2,
+    "hallucination_frequency_pct": 31.2,
+    "recurring_issues": [
+      {
+        "issue_key": "incomplete_omissions",
+        "label": "Missing or Incomplete Prompt Aspects",
+        "count": 10,
+        "percentage": 62.5
+      },
+      {
+        "issue_key": "low_accuracy",
+        "label": "Low Factual Accuracy (< 5.0)",
+        "count": 4,
+        "percentage": 25.0
+      },
+      {
+        "issue_key": "direct_contradictions",
+        "label": "Direct Factual Contradictions",
+        "count": 3,
+        "percentage": 18.8
+      },
+      {
+        "issue_key": "unsupported_claims",
+        "label": "Unsupported / Unverified Claims",
+        "count": 2,
+        "percentage": 12.5
+      },
+      {
+        "issue_key": "low_relevance",
+        "label": "Off-Topic / Low Relevance (< 6.0)",
+        "count": 1,
+        "percentage": 6.2
+      }
+    ]
+  }
+}

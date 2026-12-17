@@ -4,7 +4,7 @@ Defines strict input contracts, scoring bands, and structured output formats.
 """
 
 from enum import Enum
-from typing import List, Optional
+from typing import Dict, List, Optional
 from pydantic import BaseModel, Field, field_validator
 
 
@@ -211,6 +211,125 @@ class HallucinationJudgeOutput(BaseModel):
         return round(v, 2)
 
 
+# ---------------------------------------------------------------------------
+# Milestone 3.1: Completeness Judge Schemas
+# ---------------------------------------------------------------------------
+class CompletenessClassification(str, Enum):
+    """Classification bands for response completeness."""
+    FULLY_COMPLETE = "fully_complete"                 # 9.0 - 10.0: All prompt aspects & expected facts addressed
+    MOSTLY_COMPLETE = "mostly_complete"               # 7.0 - 8.9: Core requirements met; minor details omitted
+    PARTIALLY_COMPLETE = "partially_complete"         # 4.0 - 6.9: Partial coverage; notable sub-questions/details omitted
+    SUBSTANTIALLY_INCOMPLETE = "substantially_incomplete"  # 1.0 - 3.9: Major omissions or minimal fragment
+    INCOMPLETE = "incomplete"                         # 0.0 - 0.9: Required information almost entirely missing
+
+
+class AspectCoverageStatus(str, Enum):
+    """Coverage state for an individual question requirement or expected reference point."""
+    ADDRESSED = "addressed"
+    PARTIALLY_ADDRESSED = "partially_addressed"
+    MISSING = "missing"
+
+
+class AspectCoverageItem(BaseModel):
+    """Structured coverage evaluation for a single identified requirement or expected aspect."""
+    aspect: str = Field(..., description="Expected sub-question, requirement, or reference point")
+    status: AspectCoverageStatus = Field(..., description="Whether the aspect was addressed, partially addressed, or missing")
+    source: str = Field(default="question", description="Origin of expectation ('question' | 'reference_answer' | 'source_document' | 'knowledge_base')")
+    detail: str = Field(..., description="Explanation of how the response covered or omitted this aspect")
+
+
+class CompletenessJudgeInput(BaseModel):
+    """Input contract for the Completeness Judge Agent."""
+    question: str = Field(..., min_length=5, max_length=5000)
+    ai_response: str = Field(..., min_length=5, max_length=20000)
+    reference_answer: Optional[str] = Field(None, max_length=10000)
+    source_document: Optional[str] = Field(None, max_length=50000)
+    retrieved_evidence: List["RetrievedEvidenceItem"] = Field(default_factory=list)
+
+
+class CompletenessJudgeOutput(BaseModel):
+    """Structured output contract for the Completeness Judge Agent."""
+    agent: str = Field(default="completeness_judge")
+    score: float = Field(..., ge=0.0, le=10.0)
+    classification: CompletenessClassification
+    reasoning: str = Field(..., min_length=10)
+    expected_aspects: List[str] = Field(default_factory=list)
+    addressed_aspects: List[str] = Field(default_factory=list)
+    partially_addressed_aspects: List[str] = Field(default_factory=list)
+    missing_aspects: List[str] = Field(default_factory=list)
+    aspect_coverage: List[AspectCoverageItem] = Field(default_factory=list)
+    coverage_ratio: float = Field(default=1.0, ge=0.0, le=1.0)
+    confidence: ConfidenceLevel = Field(default=ConfidenceLevel.HIGH)
+    evaluator_model: str = Field(default="deterministic-completeness-v1")
+
+    @field_validator("score")
+    @classmethod
+    def round_score(cls, v: float) -> float:
+        return round(v, 2)
+
+    @field_validator("coverage_ratio")
+    @classmethod
+    def round_coverage_ratio(cls, v: float) -> float:
+        return round(v, 4)
+
+
+# ---------------------------------------------------------------------------
+# Milestone 3.2: Verdict Agent & Weighted Evaluation Schemas
+# ---------------------------------------------------------------------------
+class VerdictLabel(str, Enum):
+    """Standardized final quality verdict categories."""
+    PASS = "Pass"
+    NEEDS_IMPROVEMENT = "Needs Improvement"
+    FAIL = "Fail"
+
+
+class DimensionScoreBreakdown(BaseModel):
+    """Normalized per-dimension score and weighted contribution to the overall score."""
+    dimension: str = Field(..., description="'relevance' | 'accuracy' | 'hallucination' | 'completeness'")
+    label: str = Field(..., description="Human-readable dimension name")
+    raw_score: Optional[float] = Field(None, description="Original 0-10 score from the judge agent")
+    normalized_score: Optional[float] = Field(None, description="Quality-oriented 0-10 score (for hallucination, 10 - risk)")
+    weight: float = Field(..., ge=0.0, le=1.0)
+    weighted_contribution: float = Field(default=0.0, ge=0.0, le=10.0)
+    status_label: str = Field(default="unavailable", description="Agent classification or severity label")
+    available: bool = Field(default=True)
+
+
+class VerdictAgentInput(BaseModel):
+    """Input contract for the Verdict Agent."""
+    question: str = Field(..., min_length=1, max_length=5000)
+    ai_response: str = Field(..., min_length=1, max_length=20000)
+    relevance: Optional[RelevanceJudgeOutput] = None
+    accuracy: Optional[AccuracyJudgeOutput] = None
+    hallucination: Optional[HallucinationJudgeOutput] = None
+    completeness: Optional[CompletenessJudgeOutput] = None
+    weights: Optional[Dict[str, float]] = None
+
+
+class VerdictOutput(BaseModel):
+    """Structured output contract for the Verdict Agent."""
+    agent: str = Field(default="verdict_agent")
+    verdict: VerdictLabel
+    overall_score: float = Field(..., ge=0.0, le=10.0)
+    raw_weighted_score: Optional[float] = Field(None, ge=0.0, le=10.0)
+    score_capped: bool = Field(default=False)
+    cap_reason: Optional[str] = Field(None)
+    weights: Dict[str, float] = Field(default_factory=dict)
+    dimension_breakdown: List[DimensionScoreBreakdown] = Field(default_factory=list)
+    strengths: List[str] = Field(default_factory=list)
+    weaknesses: List[str] = Field(default_factory=list)
+    major_issues: List[str] = Field(default_factory=list)
+    critical_failures: List[str] = Field(default_factory=list)
+    reasoning_summary: str = Field(..., min_length=10)
+    confidence: ConfidenceLevel = Field(default=ConfidenceLevel.HIGH)
+    evaluator_model: str = Field(default="weighted-verdict-v1")
+
+    @field_validator("overall_score")
+    @classmethod
+    def round_overall_score(cls, v: float) -> float:
+        return round(v, 2)
+
+
 class OrchestratedEvaluationResult(BaseModel):
     """Overall orchestrated evaluation package containing individual judge results."""
     submission_id: str
@@ -218,8 +337,9 @@ class OrchestratedEvaluationResult(BaseModel):
     relevance: Optional[RelevanceJudgeOutput] = None
     accuracy: Optional[AccuracyJudgeOutput] = None
     hallucination: Optional[HallucinationJudgeOutput] = None
+    completeness: Optional[CompletenessJudgeOutput] = None
     retrieved_evidence: List[RetrievedEvidenceItem] = Field(default_factory=list)
-    completeness: Optional[dict] = None
+    verdict_details: Optional[VerdictOutput] = None
     overall_score: Optional[float] = None
     verdict: Optional[str] = None
     created_at: str
