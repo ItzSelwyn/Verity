@@ -1,0 +1,48 @@
+services:
+  verity-backend:
+    build:
+      context: ./backend
+      dockerfile: Dockerfile
+    container_name: verity-backend
+    restart: unless-stopped
+    env_file:
+      - .env
+    environment:
+      DATABASE_URL: sqlite:////app/persist/db/verity.db
+      VECTOR_DB_DIR: /app/persist/vector_db
+      EMBEDDING_MODEL_NAME: sentence-transformers/all-MiniLM-L6-v2
+      PORT: "8000"
+    volumes:
+      - verity_data:/app/persist
+    # Keep port closed on the host firewall in production; Cloudflare Tunnel routes directly via Docker network.
+    # For local troubleshooting on the VPS only, bind exclusively to localhost:
+    ports:
+      - "127.0.0.1:8000:8000"
+    networks:
+      - verity_net
+    healthcheck:
+      test: ["CMD", "curl", "-fsS", "http://localhost:8000/health"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+      start_period: 60s
+
+  cloudflared:
+    image: cloudflare/cloudflared:latest
+    container_name: verity-cloudflared
+    restart: unless-stopped
+    command: tunnel --no-autoupdate run
+    environment:
+      TUNNEL_TOKEN: ${CLOUDFLARE_TUNNEL_TOKEN}
+    depends_on:
+      verity-backend:
+        condition: service_healthy
+    networks:
+      - verity_net
+
+volumes:
+  verity_data:
+
+networks:
+  verity_net:
+    driver: bridge

@@ -6,14 +6,20 @@ a FastAPI dependency that provides a database session per request and ensures
 the session is always closed after the request completes.
 """
 
-import os
+from pathlib import Path
 from sqlalchemy import create_engine
+from sqlalchemy.engine import make_url
 from sqlalchemy.orm import sessionmaker, declarative_base
 from app.core.config import DATABASE_URL
 
 # -----------------------------------------------------------------
 # Engine
 # -----------------------------------------------------------------
+# Ensure parent directory exists for file-backed SQLite databases (e.g., Docker volumes).
+_db_url = make_url(DATABASE_URL)
+if _db_url.drivername.startswith("sqlite") and _db_url.database and _db_url.database != ":memory:":
+    Path(_db_url.database).expanduser().parent.mkdir(parents=True, exist_ok=True)
+
 # `check_same_thread=False` is required for SQLite when used with FastAPI
 # because FastAPI can serve requests from multiple threads.
 engine = create_engine(

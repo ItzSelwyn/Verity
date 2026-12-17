@@ -22,6 +22,7 @@ from app.api.routes.retrieval import router as retrieval_router
 from app.api.routes.judge import router as judge_router
 from app.api.routes.batch import router as batch_router
 from app.api.routes.dashboard import router as dashboard_router
+from app.core.config import CORS_ALLOW_ORIGINS
 from app.core.database import Base, engine
 import app.models  # noqa: F401 - ensure all ORM models are registered on Base.metadata
 
@@ -62,7 +63,7 @@ app = FastAPI(
 # (port 3000) to make cross-origin requests to this API.
 app.add_middleware(
     CORSMiddleware,
-    allow_origins=["http://localhost:5173", "http://localhost:3000"],
+    allow_origins=CORS_ALLOW_ORIGINS,
     allow_credentials=True,
     allow_methods=["*"],
     allow_headers=["*"],
