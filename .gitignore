@@ -42,3 +42,5 @@ backend/vector_db/
 Thumbs.db
 
 agile/
+
+docs/deployment
