@@ -101,7 +101,7 @@ class EvaluationRunStatus(str, Enum):
 
 
 class RetrievedEvidenceItem(BaseModel):
-    """Structured representation of reference evidence extracted from ChromaDB."""
+    """Structured representation of reference evidence extracted from ChromaDB or Live Web."""
     chunk_id: str
     text: str
     similarity_score: float
@@ -109,6 +109,10 @@ class RetrievedEvidenceItem(BaseModel):
     source_record_id: str
     title: Optional[str] = None
     category: Optional[str] = None
+    source_date: Optional[str] = None
+    freshness_status: str = "unknown"
+    evidence_role: str = "primary"  # "primary" | "live_fallback" | "adversarial_counter"
+    source_url: Optional[str] = None
 
 
 class AccuracyClassification(str, Enum):
@@ -332,6 +336,23 @@ class VerdictOutput(BaseModel):
         return round(v, 2)
 
 
+class DynamicEvidenceReport(BaseModel):
+    """Structured metadata from the Dynamic Evidence & Freshness Engine."""
+    temporal_intent: str = "timeless"
+    temporal_reason: str = ""
+    freshness_status: str = "timeless"
+    freshness_warning: Optional[str] = None
+    stale_passages_count: int = 0
+    live_fallback_triggered: bool = False
+    live_fallback_reason: Optional[str] = None
+    live_passages_count: int = 0
+    adversarial_check_triggered: bool = False
+    counter_queries: List[str] = Field(default_factory=list)
+    counter_evidence_found: int = 0
+    counter_conflicts_detected: int = 0
+    adversarial_summary: str = ""
+
+
 class OrchestratedEvaluationResult(BaseModel):
     """Overall orchestrated evaluation package containing individual judge results."""
     submission_id: str
@@ -341,6 +362,7 @@ class OrchestratedEvaluationResult(BaseModel):
     hallucination: Optional[HallucinationJudgeOutput] = None
     completeness: Optional[CompletenessJudgeOutput] = None
     retrieved_evidence: List[RetrievedEvidenceItem] = Field(default_factory=list)
+    dynamic_evidence: Optional[DynamicEvidenceReport] = None
     verdict_details: Optional[VerdictOutput] = None
     overall_score: Optional[float] = None
     verdict: Optional[str] = None

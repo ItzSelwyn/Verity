@@ -5,7 +5,9 @@ Uses sentence-transformers/all-MiniLM-L6-v2 to produce 384-dimensional
 dense vector representations of text passages and evaluation queries.
 """
 
-from typing import List, Union
+from collections import OrderedDict
+import threading
+from typing import Dict, List, Tuple, Union
 from sentence_transformers import SentenceTransformer
 from app.core.config import EMBEDDING_MODEL_NAME
 
@@ -45,6 +47,9 @@ class EmbeddingService:
 
     def __init__(self, model_name: str = EMBEDDING_MODEL_NAME):
         self.model_name = model_name
+        self._cache: "OrderedDict[Tuple[str, str], List[float]]" = OrderedDict()
+        self._cache_lock = threading.Lock()
+        self._max_cache_size = 512
 
     @property
     def model(self) -> SentenceTransformer:
@@ -67,8 +72,23 @@ class EmbeddingService:
         cleaned = text.strip() if text else ""
         if not cleaned:
             return [0.0] * 384
+
+        cache_key = (self.model_name, cleaned)
+        with self._cache_lock:
+            cached = self._cache.get(cache_key)
+            if cached is not None:
+                self._cache.move_to_end(cache_key)
+                return list(cached)
+
         embedding = self.model.encode(cleaned, normalize_embeddings=True)
-        return embedding.tolist()
+        vec = embedding.tolist()
+
+        with self._cache_lock:
+            self._cache[cache_key] = vec
+            if len(self._cache) > self._max_cache_size:
+                self._cache.popitem(last=False)
+
+        return list(vec)
 
     def embed_documents(self, texts: List[str], batch_size: int = 64) -> List[List[float]]:
         """

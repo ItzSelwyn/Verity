@@ -10,6 +10,7 @@ from dataclasses import dataclass, field
 from typing import Dict, List, Optional, Any
 
 from app.rag.embedder import EmbeddingService
+from app.rag.freshness import assess_evidence_freshness, resolve_source_date
 from app.rag.vector_store import ChromaVectorStore
 
 
@@ -26,6 +27,10 @@ class RetrievedEvidence:
     category: Optional[str] = None
     chunk_index: int = 0
     content_type: str = "context_chunk"
+    source_date: Optional[str] = None
+    freshness_status: str = "unknown"   # "fresh" | "timeless" | "stale" | "unknown"
+    evidence_role: str = "primary"      # "primary" | "live_fallback" | "adversarial_counter"
+    source_url: Optional[str] = None
     extra_metadata: Dict[str, Any] = field(default_factory=dict)
 
 
@@ -133,6 +138,13 @@ class SemanticRetriever:
             chunk_index = int(meta.get("chunk_index", 0))
             content_type = meta.get("content_type", "context_chunk")
 
+            extra = {k: v for k, v in meta.items() if k not in {
+                "dataset_name", "dataset_split", "source_record_id",
+                "title", "category", "chunk_index", "content_type"
+            }}
+            freshness = assess_evidence_freshness(cleaned_query, dataset_name, extra)
+            src_date = freshness.source_date or resolve_source_date(dataset_name, extra)
+
             passages.append(
                 RetrievedEvidence(
                     chunk_id=chunk_id,
@@ -145,10 +157,11 @@ class SemanticRetriever:
                     category=category,
                     chunk_index=chunk_index,
                     content_type=content_type,
-                    extra_metadata={k: v for k, v in meta.items() if k not in {
-                        "dataset_name", "dataset_split", "source_record_id",
-                        "title", "category", "chunk_index", "content_type"
-                    }},
+                    source_date=src_date,
+                    freshness_status=freshness.freshness_status,
+                    evidence_role="primary",
+                    source_url=meta.get("source") if isinstance(meta.get("source"), str) else None,
+                    extra_metadata=extra,
                 )
             )
 

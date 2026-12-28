@@ -11,7 +11,11 @@ from app.schemas.retrieval import (
     RetrievalQueryRequest,
     RetrievalQueryResponse,
     EvidencePassageItem,
+    DynamicRetrievalRequest,
+    DynamicRetrievalResponse,
+    DynamicEvidenceReportSchema,
 )
+from app.rag.dynamic_retrieval import DynamicEvidenceEngine, get_dynamic_evidence_engine
 from app.rag.retriever import SemanticRetriever
 from app.rag.vector_store import ChromaVectorStore
 from app.core.config import EMBEDDING_MODEL_NAME, CHROMA_COLLECTION_NAME
@@ -58,6 +62,10 @@ def query_reference_evidence(request: RetrievalQueryRequest):
             category=p.category,
             chunk_index=p.chunk_index,
             content_type=p.content_type,
+            source_date=p.source_date,
+            freshness_status=p.freshness_status,
+            evidence_role=p.evidence_role,
+            source_url=p.source_url,
             extra_metadata=p.extra_metadata,
         )
         for p in pkg.passages
@@ -67,6 +75,71 @@ def query_reference_evidence(request: RetrievalQueryRequest):
         query=pkg.query,
         total_retrieved=pkg.total_retrieved,
         status=pkg.status,
+        passages=items,
+    )
+
+
+@router.post(
+    "/dynamic",
+    response_model=DynamicRetrievalResponse,
+    summary="Dynamic Evidence & Freshness retrieval (Temporal Decay + Live Web + Adversarial Counter-Check)",
+)
+def dynamic_evidence_retrieval(request: DynamicRetrievalRequest):
+    """
+    Execute multi-stage dynamic retrieval combining ChromaDB vector search,
+    temporal freshness tracking, live Wikipedia/Web fallback, and adversarial
+    counter-evidence probing.
+    """
+    engine = get_dynamic_evidence_engine()
+    pkg = engine.retrieve(
+        query=request.query,
+        ai_response=request.ai_response,
+        top_k=request.top_k,
+        enable_live_fallback=request.enable_live_fallback,
+        enable_adversarial_check=request.enable_adversarial_check,
+    )
+
+    items = [
+        EvidencePassageItem(
+            chunk_id=p.chunk_id,
+            text=p.text,
+            similarity_score=p.similarity_score,
+            dataset_name=p.dataset_name,
+            dataset_split=p.dataset_split,
+            source_record_id=p.source_record_id,
+            title=p.title,
+            category=p.category,
+            chunk_index=p.chunk_index,
+            content_type=p.content_type,
+            source_date=p.source_date,
+            freshness_status=p.freshness_status,
+            evidence_role=p.evidence_role,
+            source_url=p.source_url,
+            extra_metadata=p.extra_metadata,
+        )
+        for p in pkg.passages
+    ]
+
+    meta = pkg.metadata
+    return DynamicRetrievalResponse(
+        query=pkg.query,
+        total_retrieved=pkg.total_retrieved,
+        status=pkg.status,
+        dynamic_evidence=DynamicEvidenceReportSchema(
+            temporal_intent=meta.temporal_intent,
+            temporal_reason=meta.temporal_reason,
+            freshness_status=meta.freshness_status,
+            freshness_warning=meta.freshness_warning,
+            stale_passages_count=meta.stale_passages_count,
+            live_fallback_triggered=meta.live_fallback_triggered,
+            live_fallback_reason=meta.live_fallback_reason,
+            live_passages_count=meta.live_passages_count,
+            adversarial_check_triggered=meta.adversarial_check_triggered,
+            counter_queries=meta.counter_queries,
+            counter_evidence_found=meta.counter_evidence_found,
+            counter_conflicts_detected=meta.counter_conflicts_detected,
+            adversarial_summary=meta.adversarial_summary,
+        ),
         passages=items,
     )
 
