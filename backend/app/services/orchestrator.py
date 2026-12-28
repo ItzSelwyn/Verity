@@ -32,6 +32,7 @@ from app.agents.accuracy_judge import AccuracyJudgeAgent
 from app.agents.hallucination_judge import HallucinationDetectionAgent
 from app.agents.completeness_judge import CompletenessJudgeAgent
 from app.agents.verdict_agent import VerdictAgent
+from app.services import audit_service
 from app.services.evaluation_service import get_evaluation
 from app.rag.retriever import get_semantic_retriever
 
@@ -275,6 +276,8 @@ class EvaluationOrchestrator:
             else:
                 verdict = f"{verdict_output.verdict.value} — {verdict_output.reasoning_summary}"
 
+            privacy_audit = audit_service.get_audit_entry_for_submission(db, submission_id)
+
             result = OrchestratedEvaluationResult(
                 submission_id=str(submission.id),
                 status=EvaluationRunStatus.COMPLETED,
@@ -286,6 +289,7 @@ class EvaluationOrchestrator:
                 verdict_details=verdict_output,
                 overall_score=composite_score,
                 verdict=verdict,
+                privacy_audit=privacy_audit,
                 created_at=datetime.now(timezone.utc).isoformat(),
             )
 

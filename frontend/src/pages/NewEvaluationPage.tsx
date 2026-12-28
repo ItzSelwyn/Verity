@@ -7,9 +7,19 @@ import {
   AlertCircle,
   ArrowRight,
   Zap,
+  ShieldCheck,
 } from '../components/icons';
-import { submitEvaluation, runSubmissionEvaluation, extractApiError } from '../api/evaluationApi';
-import type { EvaluationSubmitRequest } from '../types/evaluation';
+import {
+  submitEvaluation,
+  runSubmissionEvaluation,
+  scanPrivacyText,
+  extractApiError,
+} from '../api/evaluationApi';
+import type {
+  EvaluationSubmitRequest,
+  PrivacyScanResponse,
+  RedactionMode,
+} from '../types/evaluation';
 
 interface FormState {
   question: string;
@@ -56,6 +66,10 @@ const NewEvaluationPage: React.FC = () => {
   const [runningNow, setRunningNow] = useState(false);
   const [successId, setSuccessId] = useState<number | null>(null);
   const [apiError, setApiError] = useState<string | null>(null);
+  const [privacyGuardEnabled, setPrivacyGuardEnabled] = useState(true);
+  const [redactionMode, setRedactionMode] = useState<RedactionMode>('placeholder');
+  const [privacyPreview, setPrivacyPreview] = useState<PrivacyScanResponse | null>(null);
+  const [scanningPrivacy, setScanningPrivacy] = useState(false);
 
   const handleChange = (field: keyof FormState) =>
     (e: React.ChangeEvent<HTMLTextAreaElement>) => {
@@ -79,6 +93,8 @@ const NewEvaluationPage: React.FC = () => {
     const payload: EvaluationSubmitRequest = {
       question: form.question.trim(),
       ai_response: form.ai_response.trim(),
+      privacy_guard_enabled: privacyGuardEnabled,
+      redaction_mode: redactionMode,
     };
     if (form.reference_answer.trim()) {
       payload.reference_answer = form.reference_answer.trim();
@@ -113,6 +129,8 @@ const NewEvaluationPage: React.FC = () => {
     const payload: EvaluationSubmitRequest = {
       question: form.question.trim(),
       ai_response: form.ai_response.trim(),
+      privacy_guard_enabled: privacyGuardEnabled,
+      redaction_mode: redactionMode,
     };
     if (form.reference_answer.trim()) {
       payload.reference_answer = form.reference_answer.trim();
@@ -140,6 +158,39 @@ const NewEvaluationPage: React.FC = () => {
     setErrors({});
     setApiError(null);
     setSuccessId(null);
+    setPrivacyPreview(null);
+  };
+
+  const handlePreviewPrivacyScan = async () => {
+    setApiError(null);
+    const combined = [
+      form.question,
+      form.ai_response,
+      form.reference_answer,
+      form.source_document,
+    ]
+      .map((s) => s.trim())
+      .filter(Boolean)
+      .join('\n\n');
+
+    if (!combined) {
+      setApiError('Enter text in at least one field to preview the local Privacy Guard scan.');
+      return;
+    }
+
+    setScanningPrivacy(true);
+    try {
+      const res = await scanPrivacyText({
+        text: combined,
+        mode: redactionMode,
+        record_audit: false,
+      });
+      setPrivacyPreview(res);
+    } catch (err) {
+      setApiError(extractApiError(err));
+    } finally {
+      setScanningPrivacy(false);
+    }
   };
 
   return (
@@ -295,6 +346,79 @@ const NewEvaluationPage: React.FC = () => {
               onChange={handleChange('source_document')}
               disabled={loading}
             />
+          </div>
+
+          {/* Privacy Guard & Safe Auditing */}
+          <div style={styles.privacyCard}>
+            <div style={styles.privacyHeader}>
+              <div style={styles.labelGroup}>
+                <ShieldCheck size={18} color="#09090b" strokeWidth={2.2} />
+                <span style={styles.label}>Privacy Guard &amp; Safe Auditing</span>
+                <span style={styles.localBadge}>RUNS LOCALLY</span>
+              </div>
+              <label style={styles.toggleLabel}>
+                <input
+                  type="checkbox"
+                  checked={privacyGuardEnabled}
+                  onChange={(e) => setPrivacyGuardEnabled(e.target.checked)}
+                  disabled={loading}
+                />
+                <span>{privacyGuardEnabled ? 'Enabled' : 'Disabled'}</span>
+              </label>
+            </div>
+            <p style={styles.hint}>
+              Scans and redacts PII, payment/government IDs, and API keys locally before storage or evaluation.
+              Not homomorphic encryption, zero-knowledge proof, or HIPAA/GDPR/SOC2 compliance.
+            </p>
+
+            {privacyGuardEnabled && (
+              <div style={styles.privacyControls}>
+                <div style={styles.privacySelectWrap}>
+                  <label style={styles.privacySubLabel} htmlFor="redaction-mode">
+                    Redaction Mode
+                  </label>
+                  <select
+                    id="redaction-mode"
+                    value={redactionMode}
+                    onChange={(e) => setRedactionMode(e.target.value as RedactionMode)}
+                    disabled={loading}
+                    style={styles.privacySelect}
+                  >
+                    <option value="placeholder">Placeholder ([EMAIL_REDACTED])</option>
+                    <option value="mask">Mask (j***@gmail.com)</option>
+                    <option value="hash_token">Hash Token ([EMAIL_HASH_a1b2c3d4])</option>
+                  </select>
+                </div>
+
+                <button
+                  type="button"
+                  onClick={handlePreviewPrivacyScan}
+                  disabled={loading || scanningPrivacy}
+                  style={styles.previewBtn}
+                >
+                  {scanningPrivacy ? 'Scanning Locally…' : 'Preview Local Scan'}
+                </button>
+              </div>
+            )}
+
+            {privacyGuardEnabled && privacyPreview && (
+              <div style={styles.previewResult}>
+                <div style={styles.previewMeta}>
+                  <span style={styles.previewRisk}>
+                    Risk: <strong>{privacyPreview.exposure_risk_level.toUpperCase()}</strong>
+                  </span>
+                  <span style={styles.previewCount}>
+                    Detected: <strong>{privacyPreview.total_entities_detected}</strong>
+                  </span>
+                  {Object.entries(privacyPreview.entity_counts).map(([type, count]) => (
+                    <span key={type} style={styles.entityPill}>
+                      {type}: {count}
+                    </span>
+                  ))}
+                </div>
+                <p style={styles.previewStatus}>{privacyPreview.summary_status}</p>
+              </div>
+            )}
           </div>
 
           {/* Actions */}
@@ -588,6 +712,113 @@ const styles: Record<string, React.CSSProperties> = {
     borderTopColor: '#ffffff',
     borderRadius: '50%',
     animation: 'spin 0.8s linear infinite',
+  },
+  privacyCard: {
+    display: 'flex',
+    flexDirection: 'column',
+    gap: '10px',
+    padding: '18px 20px',
+    backgroundColor: '#fafafa',
+    border: '1px solid #d4d4d8',
+    borderRadius: '8px',
+  },
+  privacyHeader: {
+    display: 'flex',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    gap: '12px',
+    flexWrap: 'wrap',
+  },
+  localBadge: {
+    fontSize: '10px',
+    fontWeight: '800',
+    letterSpacing: '0.5px',
+    color: '#09090b',
+    backgroundColor: '#ffffff',
+    border: '1px solid #d4d4d8',
+    borderRadius: '4px',
+    padding: '2px 7px',
+  },
+  toggleLabel: {
+    display: 'inline-flex',
+    alignItems: 'center',
+    gap: '7px',
+    fontSize: '13px',
+    fontWeight: '700',
+    color: '#09090b',
+    cursor: 'pointer',
+  },
+  privacyControls: {
+    display: 'flex',
+    alignItems: 'flex-end',
+    gap: '12px',
+    flexWrap: 'wrap',
+  },
+  privacySelectWrap: {
+    display: 'flex',
+    flexDirection: 'column',
+    gap: '4px',
+    flex: '1 1 240px',
+  },
+  privacySubLabel: {
+    fontSize: '12px',
+    fontWeight: '700',
+    color: '#09090b',
+  },
+  privacySelect: {
+    padding: '9px 12px',
+    borderRadius: '6px',
+    border: '1px solid #d4d4d8',
+    backgroundColor: '#ffffff',
+    fontSize: '13px',
+    color: '#09090b',
+  },
+  previewBtn: {
+    padding: '9px 14px',
+    borderRadius: '6px',
+    border: '1px solid #09090b',
+    backgroundColor: '#ffffff',
+    color: '#09090b',
+    fontSize: '13px',
+    fontWeight: '700',
+    cursor: 'pointer',
+  },
+  previewResult: {
+    padding: '10px 12px',
+    backgroundColor: '#ffffff',
+    border: '1px solid #e4e4e7',
+    borderRadius: '6px',
+    display: 'flex',
+    flexDirection: 'column',
+    gap: '6px',
+  },
+  previewMeta: {
+    display: 'flex',
+    alignItems: 'center',
+    gap: '8px',
+    flexWrap: 'wrap',
+    fontSize: '12px',
+    color: '#09090b',
+  },
+  previewRisk: {
+    fontSize: '12px',
+  },
+  previewCount: {
+    fontSize: '12px',
+  },
+  entityPill: {
+    fontSize: '11px',
+    fontWeight: '600',
+    padding: '2px 8px',
+    borderRadius: '999px',
+    backgroundColor: '#f4f4f5',
+    border: '1px solid #e4e4e7',
+    color: '#09090b',
+  },
+  previewStatus: {
+    fontSize: '12px',
+    color: '#52525b',
+    margin: 0,
   },
 };
 

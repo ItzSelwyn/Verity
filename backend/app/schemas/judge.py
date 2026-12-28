@@ -7,6 +7,8 @@ from enum import Enum
 from typing import Dict, List, Optional
 from pydantic import BaseModel, Field, field_validator
 
+from app.schemas.privacy import PrivacyAuditEntry
+
 
 class RelevanceClassification(str, Enum):
     """Classification bands for question-answer relevance."""
@@ -342,4 +344,5 @@ class OrchestratedEvaluationResult(BaseModel):
     verdict_details: Optional[VerdictOutput] = None
     overall_score: Optional[float] = None
     verdict: Optional[str] = None
+    privacy_audit: Optional[PrivacyAuditEntry] = None
     created_at: str

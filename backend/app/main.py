@@ -22,6 +22,7 @@ from app.api.routes.retrieval import router as retrieval_router
 from app.api.routes.judge import router as judge_router
 from app.api.routes.batch import router as batch_router
 from app.api.routes.dashboard import router as dashboard_router
+from app.api.routes.privacy import router as privacy_router
 from app.core.config import CORS_ALLOW_ORIGINS
 from app.core.database import Base, engine
 import app.models  # noqa: F401 - ensure all ORM models are registered on Base.metadata
@@ -83,6 +84,8 @@ app.include_router(batch_router, prefix="/api/v1")
 app.include_router(batch_router, prefix="", include_in_schema=False)
 app.include_router(dashboard_router, prefix="/api/v1")
 app.include_router(dashboard_router, prefix="", include_in_schema=False)
+app.include_router(privacy_router, prefix="/api/v1")
+app.include_router(privacy_router, prefix="", include_in_schema=False)
 
 
 # ---------------------------------------------------------------------------

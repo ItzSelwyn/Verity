@@ -8,6 +8,11 @@ import type {
   BatchListResponse,
   BatchItemDetail,
   DashboardSummaryResponse,
+  PrivacyScanRequest,
+  PrivacyScanResponse,
+  PrivacyAuditListResponse,
+  PrivacyAuditSummaryResponse,
+  PrivacyAuditEntry,
 } from '../types/evaluation';
 
 // Base URL comes from the Vite environment variable (set in .env.local)
@@ -174,6 +179,55 @@ export async function getDashboardSummary(
   const response = await api.get<DashboardSummaryResponse>('/api/v1/dashboard/summary', {
     params: filters,
   });
+  return response.data;
+}
+
+// ---------------------------------------------------------------------------
+// Privacy Guard & Safe Auditing API
+// ---------------------------------------------------------------------------
+
+/**
+ * Scan and redact text locally via Privacy Guard.
+ * POST /api/v1/privacy/scan
+ */
+export async function scanPrivacyText(
+  payload: PrivacyScanRequest
+): Promise<PrivacyScanResponse> {
+  const response = await api.post<PrivacyScanResponse>('/api/v1/privacy/scan', payload);
+  return response.data;
+}
+
+/**
+ * List privacy-preserving audit entries (newest first).
+ * GET /api/v1/privacy/audits
+ */
+export async function listPrivacyAudits(params?: {
+  limit?: number;
+  offset?: number;
+  action?: string;
+  risk_level?: string;
+}): Promise<PrivacyAuditListResponse> {
+  const response = await api.get<PrivacyAuditListResponse>('/api/v1/privacy/audits', {
+    params,
+  });
+  return response.data;
+}
+
+/**
+ * Fetch aggregate safe auditing metrics.
+ * GET /api/v1/privacy/audits/summary
+ */
+export async function getPrivacyAuditSummary(): Promise<PrivacyAuditSummaryResponse> {
+  const response = await api.get<PrivacyAuditSummaryResponse>('/api/v1/privacy/audits/summary');
+  return response.data;
+}
+
+/**
+ * Fetch a single safe audit entry by audit_id.
+ * GET /api/v1/privacy/audits/{auditId}
+ */
+export async function getPrivacyAudit(auditId: string): Promise<PrivacyAuditEntry> {
+  const response = await api.get<PrivacyAuditEntry>(`/api/v1/privacy/audits/${auditId}`);
   return response.data;
 }
 
