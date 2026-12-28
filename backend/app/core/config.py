@@ -47,6 +47,6 @@ CORS_ALLOW_ORIGINS = [origin.strip() for origin in CORS_ORIGINS.split(",") if or
 # Dynamic Evidence & Freshness Engine
 ENABLE_LIVE_WEB_FALLBACK = os.getenv("ENABLE_LIVE_WEB_FALLBACK", "true").lower() == "true"
 ENABLE_ADVERSARIAL_CHECK = os.getenv("ENABLE_ADVERSARIAL_CHECK", "true").lower() == "true"
-LIVE_WEB_TIMEOUT_SECONDS = float(os.getenv("LIVE_WEB_TIMEOUT_SECONDS", "4.0"))
+LIVE_WEB_TIMEOUT_SECONDS = float(os.getenv("LIVE_WEB_TIMEOUT_SECONDS", "6.0"))
 FRESHNESS_STALE_DAYS = int(os.getenv("FRESHNESS_STALE_DAYS", "365"))
 MIN_PRIMARY_SIMILARITY_FOR_SKIP_WEB = float(os.getenv("MIN_PRIMARY_SIMILARITY_FOR_SKIP_WEB", "0.52"))

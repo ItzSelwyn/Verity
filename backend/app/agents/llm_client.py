@@ -7,6 +7,7 @@ and local deterministic fallbacks for educational execution without mandatory pa
 import json
 import logging
 import re
+import time
 from typing import Any, Dict, Optional
 import httpx
 
@@ -38,6 +39,34 @@ def extract_json_from_response(raw_text: str) -> Dict[str, Any]:
     except json.JSONDecodeError as exc:
         logger.error(f"Failed to parse JSON from LLM output: {raw_text[:200]}...")
         raise ValueError(f"LLM output could not be parsed as JSON: {exc}") from exc
+
+
+_RETRYABLE_STATUS_CODES = {429, 500, 502, 503, 504}
+
+
+def _post_with_retry(
+    url: str,
+    payload: Dict[str, Any],
+    headers: Optional[Dict[str, str]] = None,
+    provider_label: str = "LLM",
+    max_retries: int = 2,
+) -> Dict[str, Any]:
+    """Execute a JSON POST with short exponential backoff on transient 429/5xx errors."""
+    last_error = ""
+    with httpx.Client(timeout=45.0) as client:
+        for attempt in range(max_retries + 1):
+            resp = client.post(url, headers=headers, json=payload)
+            if resp.status_code == 200:
+                return resp.json()
+            last_error = f"{provider_label} API call failed ({resp.status_code}): {resp.text}"
+            if resp.status_code in _RETRYABLE_STATUS_CODES and attempt < max_retries:
+                delay = 0.8 * (2 ** attempt)
+                logger.warning(f"{provider_label} transient {resp.status_code}; retrying in {delay:.1f}s...")
+                time.sleep(delay)
+                continue
+            logger.error(f"{provider_label} API error {resp.status_code}: {resp.text}")
+            raise RuntimeError(last_error)
+    raise RuntimeError(last_error)
 
 
 class BaseLLMClient:
@@ -75,13 +104,8 @@ class OpenAICompatibleClient(BaseLLMClient):
             "response_format": {"type": "json_object"},
         }
 
-        with httpx.Client(timeout=30.0) as client:
-            resp = client.post(url, headers=headers, json=payload)
-            if resp.status_code != 200:
-                logger.error(f"OpenAI API error {resp.status_code}: {resp.text}")
-                raise RuntimeError(f"OpenAI API call failed ({resp.status_code}): {resp.text}")
-            data = resp.json()
-            return data["choices"][0]["message"]["content"]
+        data = _post_with_retry(url, payload, headers=headers, provider_label="OpenAI")
+        return data["choices"][0]["message"]["content"]
 
 
 class GeminiClient(BaseLLMClient):
@@ -106,13 +130,8 @@ class GeminiClient(BaseLLMClient):
             },
         }
 
-        with httpx.Client(timeout=30.0) as client:
-            resp = client.post(url, json=payload)
-            if resp.status_code != 200:
-                logger.error(f"Gemini API error {resp.status_code}: {resp.text}")
-                raise RuntimeError(f"Gemini API call failed ({resp.status_code}): {resp.text}")
-            data = resp.json()
-            return data["candidates"][0]["content"]["parts"][0]["text"]
+        data = _post_with_retry(url, payload, provider_label="Gemini")
+        return data["candidates"][0]["content"]["parts"][0]["text"]
 
 
 def get_llm_client() -> Optional[BaseLLMClient]:

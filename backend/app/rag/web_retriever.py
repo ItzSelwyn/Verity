@@ -37,12 +37,16 @@ _INTERROGATIVE_PREFIXES = re.compile(
 )
 
 
+_REDACTION_TAG_RE = re.compile(r"\[[A-Z0-9_]+(?:_REDACTED|_HASH_[a-f0-9]+)\]")
+
+
 def build_search_query(question: str) -> str:
     """
     Convert a natural-language question into concise search keywords while
     preserving salient entities, technical terms, and years.
     """
-    q = re.sub(r"[?!.]+$", "", (question or "").strip())
+    q = _REDACTION_TAG_RE.sub("", question or "")
+    q = re.sub(r"[?!.]+$", "", q.strip())
     if not q:
         return ""
     stripped = _INTERROGATIVE_PREFIXES.sub("", q).strip()
