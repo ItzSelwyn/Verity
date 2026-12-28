@@ -14,6 +14,8 @@ from typing import Any, List, Optional
 
 from pydantic import BaseModel, Field, field_validator, model_validator
 
+from app.schemas.privacy import CustomPatternRule, PrivacyAuditEntry, RedactionMode
+
 
 # ---------------------------------------------------------------------------
 # Request schema
@@ -46,6 +48,19 @@ class EvaluationSubmitRequest(BaseModel):
     source_document: Optional[str] = Field(
         default=None,
         description="Optional source text that provides context.",
+    )
+    privacy_guard_enabled: bool = Field(
+        default=False,
+        description="When true, locally scan and redact sensitive entities before storage or evaluation.",
+    )
+    redaction_mode: RedactionMode = Field(
+        default=RedactionMode.PLACEHOLDER,
+        description="Redaction strategy applied when Privacy Guard is enabled.",
+    )
+    custom_patterns: List[CustomPatternRule] = Field(
+        default_factory=list,
+        max_length=20,
+        description="Optional custom regex patterns for Privacy Guard.",
     )
 
     # ------------------------------------------------------------------
@@ -131,6 +146,7 @@ class EvaluationResponse(BaseModel):
     status: str
     created_at: datetime
     evaluation_result: Optional[Any] = None
+    privacy_audit: Optional[PrivacyAuditEntry] = None
 
     @field_validator("evaluation_result", mode="before")
     @classmethod
