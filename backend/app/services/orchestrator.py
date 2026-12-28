@@ -5,10 +5,12 @@ and dispatches to specialized Judge Agents.
 """
 
 import logging
+import os
 from datetime import datetime, timezone
 from typing import Optional
 from sqlalchemy.orm import Session
 
+from app.core.config import ENABLE_ADVERSARIAL_CHECK, ENABLE_LIVE_WEB_FALLBACK
 from app.schemas.judge import (
     RelevanceJudgeInput,
     RelevanceJudgeOutput,
@@ -24,6 +26,7 @@ from app.schemas.judge import (
     VerdictLabel,
     VerdictOutput,
     RetrievedEvidenceItem,
+    DynamicEvidenceReport,
     OrchestratedEvaluationResult,
     EvaluationRunStatus,
 )
@@ -33,6 +36,7 @@ from app.agents.hallucination_judge import HallucinationDetectionAgent
 from app.agents.completeness_judge import CompletenessJudgeAgent
 from app.agents.verdict_agent import VerdictAgent
 from app.services.evaluation_service import get_evaluation
+from app.rag.dynamic_retrieval import DynamicEvidenceEngine
 from app.rag.retriever import get_semantic_retriever
 
 logger = logging.getLogger(__name__)
@@ -164,6 +168,8 @@ class EvaluationOrchestrator:
         self,
         db: Session,
         submission_id: int,
+        enable_live_fallback: Optional[bool] = None,
+        enable_adversarial_check: Optional[bool] = None,
     ) -> OrchestratedEvaluationResult:
         """
         Runs the evaluation pipeline for a stored evaluation submission.
@@ -187,11 +193,54 @@ class EvaluationOrchestrator:
             if submission.reference_answer:
                 combined_context_parts.append(f"Reference Answer:\n{submission.reference_answer}")
 
-            # Also attempt semantic retrieval for factual context from ChromaDB
+            # Also run Dynamic Evidence & Freshness Engine (ChromaDB + Temporal Decay + Live Fallback + Adversarial Check)
             retrieved_items = []
+            dynamic_report: Optional[DynamicEvidenceReport] = None
             try:
                 retriever = get_semantic_retriever()
-                retrieval_pkg = retriever.retrieve(query=submission.question, top_k=3)
+                has_user_ground_truth = bool(
+                    (submission.reference_answer and submission.reference_answer.strip())
+                    or (submission.source_document and submission.source_document.strip())
+                )
+                use_live = (
+                    enable_live_fallback
+                    if enable_live_fallback is not None
+                    else (
+                        ENABLE_LIVE_WEB_FALLBACK
+                        and not has_user_ground_truth
+                        and not bool(os.getenv("PYTEST_CURRENT_TEST"))
+                    )
+                )
+                use_adv = (
+                    enable_adversarial_check
+                    if enable_adversarial_check is not None
+                    else ENABLE_ADVERSARIAL_CHECK
+                )
+
+                dynamic_engine = DynamicEvidenceEngine(retriever=retriever)
+                retrieval_pkg = dynamic_engine.retrieve(
+                    query=submission.question,
+                    ai_response=submission.ai_response,
+                    top_k=3,
+                    enable_live_fallback=use_live,
+                    enable_adversarial_check=use_adv,
+                )
+                meta = retrieval_pkg.metadata
+                dynamic_report = DynamicEvidenceReport(
+                    temporal_intent=meta.temporal_intent,
+                    temporal_reason=meta.temporal_reason,
+                    freshness_status=meta.freshness_status,
+                    freshness_warning=meta.freshness_warning,
+                    stale_passages_count=meta.stale_passages_count,
+                    live_fallback_triggered=meta.live_fallback_triggered,
+                    live_fallback_reason=meta.live_fallback_reason,
+                    live_passages_count=meta.live_passages_count,
+                    adversarial_check_triggered=meta.adversarial_check_triggered,
+                    counter_queries=meta.counter_queries,
+                    counter_evidence_found=meta.counter_evidence_found,
+                    counter_conflicts_detected=meta.counter_conflicts_detected,
+                    adversarial_summary=meta.adversarial_summary,
+                )
                 if retrieval_pkg.passages:
                     for p in retrieval_pkg.passages:
                         retrieved_items.append(
@@ -203,6 +252,10 @@ class EvaluationOrchestrator:
                                 source_record_id=p.source_record_id,
                                 title=p.title,
                                 category=p.category,
+                                source_date=p.source_date,
+                                freshness_status=p.freshness_status,
+                                evidence_role=p.evidence_role,
+                                source_url=p.source_url,
                             )
                         )
                     rag_evidence = "\n\n".join([p.text for p in retrieval_pkg.passages])
@@ -283,6 +336,7 @@ class EvaluationOrchestrator:
                 hallucination=hallucination_output,
                 completeness=completeness_output,
                 retrieved_evidence=retrieved_items,
+                dynamic_evidence=dynamic_report,
                 verdict_details=verdict_output,
                 overall_score=composite_score,
                 verdict=verdict,

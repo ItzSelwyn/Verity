@@ -43,3 +43,10 @@ GEMINI_MODEL = os.getenv("GEMINI_MODEL", "gemini-1.5-flash")
 # CORS Configuration
 CORS_ORIGINS = os.getenv("CORS_ORIGINS", "http://localhost:5173,http://localhost:3000")
 CORS_ALLOW_ORIGINS = [origin.strip() for origin in CORS_ORIGINS.split(",") if origin.strip()]
+
+# Dynamic Evidence & Freshness Engine
+ENABLE_LIVE_WEB_FALLBACK = os.getenv("ENABLE_LIVE_WEB_FALLBACK", "true").lower() == "true"
+ENABLE_ADVERSARIAL_CHECK = os.getenv("ENABLE_ADVERSARIAL_CHECK", "true").lower() == "true"
+LIVE_WEB_TIMEOUT_SECONDS = float(os.getenv("LIVE_WEB_TIMEOUT_SECONDS", "4.0"))
+FRESHNESS_STALE_DAYS = int(os.getenv("FRESHNESS_STALE_DAYS", "365"))
+MIN_PRIMARY_SIMILARITY_FOR_SKIP_WEB = float(os.getenv("MIN_PRIMARY_SIMILARITY_FOR_SKIP_WEB", "0.52"))

@@ -399,6 +399,24 @@ def _build_response_detail_flowables(
                 )
             )
 
+    # Dynamic Evidence, Freshness & Adversarial Audit Summary
+    if result.dynamic_evidence:
+        dyn = result.dynamic_evidence
+        flow.append(Spacer(1, 4))
+        dyn_summary = (
+            f"<b>Dynamic Evidence &amp; Freshness Audit:</b> "
+            f"Mode={_safe_xml(dyn.temporal_intent)} | Status={_safe_xml(dyn.freshness_status.upper())}"
+        )
+        if dyn.live_fallback_triggered:
+            dyn_summary += f" | Live Fallback={dyn.live_passages_count} passage(s)"
+        if dyn.adversarial_check_triggered:
+            dyn_summary += f" | Devil's Advocate Conflicts={dyn.counter_conflicts_detected}"
+        flow.append(Paragraph(dyn_summary, styles["small"]))
+        if dyn.freshness_warning:
+            flow.append(Paragraph(f"• {_safe_xml(dyn.freshness_warning, 300)}", styles["bullet"]))
+        if dyn.adversarial_summary:
+            flow.append(Paragraph(f"• {_safe_xml(dyn.adversarial_summary, 300)}", styles["bullet"]))
+
     flow.append(Spacer(1, 8))
     flow.append(HRFlowable(width="100%", thickness=0.6, color=COLOR_BORDER))
     flow.append(Spacer(1, 10))

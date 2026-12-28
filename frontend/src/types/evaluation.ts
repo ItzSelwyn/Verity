@@ -15,6 +15,26 @@ export interface RetrievedEvidenceItem {
   source_record_id: string;
   title?: string | null;
   category?: string | null;
+  source_date?: string | null;
+  freshness_status?: 'fresh' | 'timeless' | 'stale' | 'unknown' | string;
+  evidence_role?: 'primary' | 'live_fallback' | 'adversarial_counter' | string;
+  source_url?: string | null;
+}
+
+export interface DynamicEvidenceReport {
+  temporal_intent: 'time_sensitive' | 'timeless' | string;
+  temporal_reason: string;
+  freshness_status: 'fresh' | 'timeless' | 'stale' | 'insufficient' | string;
+  freshness_warning?: string | null;
+  stale_passages_count: number;
+  live_fallback_triggered: boolean;
+  live_fallback_reason?: string | null;
+  live_passages_count: number;
+  adversarial_check_triggered: boolean;
+  counter_queries: string[];
+  counter_evidence_found: number;
+  counter_conflicts_detected: number;
+  adversarial_summary: string;
 }
 
 export interface RelevanceJudgeOutput {
@@ -144,6 +164,7 @@ export interface OrchestratedEvaluationResult {
   hallucination?: HallucinationJudgeOutput | null;
   completeness?: CompletenessJudgeOutput | null;
   retrieved_evidence: RetrievedEvidenceItem[];
+  dynamic_evidence?: DynamicEvidenceReport | null;
   verdict_details?: VerdictOutput | null;
   overall_score?: number | null;
   verdict?: string | null;

@@ -817,27 +817,109 @@ const EvaluationResultsView: React.FC<EvaluationResultsViewProps> = ({
         </div>
       )}
 
-      {/* 5. ChromaDB RAG Retrieved Evidence Card */}
+      {/* 5. Dynamic Evidence, Freshness & Adversarial Audit Card */}
       <div style={styles.card}>
         <div style={styles.cardHeader}>
           <div style={styles.cardBadgeGroup}>
             <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
               <Database size={16} color="#09090b" />
-              <span style={styles.cardTypeTag}>RETRIEVED KNOWLEDGE BASE EVIDENCE (CHROMADB)</span>
+              <span style={styles.cardTypeTag}>DYNAMIC EVIDENCE &amp; FRESHNESS ENGINE</span>
             </div>
+            {result.dynamic_evidence && (
+              <span
+                style={{
+                  ...styles.freshnessBadge,
+                  ...(result.dynamic_evidence.freshness_status === 'fresh'
+                    ? { backgroundColor: '#f0fdf4', color: '#15803d', borderColor: '#bbf7d0' }
+                    : result.dynamic_evidence.freshness_status === 'stale'
+                    ? { backgroundColor: '#fffbeb', color: '#b45309', borderColor: '#fde68a' }
+                    : result.dynamic_evidence.freshness_status === 'insufficient'
+                    ? { backgroundColor: '#fef2f2', color: '#b91c1c', borderColor: '#fecaca' }
+                    : { backgroundColor: '#f4f4f5', color: '#3f3f46', borderColor: '#e4e4e7' }),
+                }}
+              >
+                {result.dynamic_evidence.freshness_status === 'fresh'
+                  ? 'FRESH EVIDENCE'
+                  : result.dynamic_evidence.freshness_status === 'stale'
+                  ? 'STALE WARNING'
+                  : result.dynamic_evidence.freshness_status === 'insufficient'
+                  ? 'INSUFFICIENT'
+                  : 'TIMELESS REFERENCE'}
+              </span>
+            )}
           </div>
           <span style={styles.evidenceCountBadge}>
             {result.retrieved_evidence?.length || 0} chunks extracted
           </span>
         </div>
 
+        {result.dynamic_evidence && (
+          <div style={styles.dynamicAuditBox}>
+            <div style={styles.dynamicAuditRow}>
+              <span style={styles.dynamicTagChip}>
+                Temporal Mode: <strong>{result.dynamic_evidence.temporal_intent.replace('_', ' ')}</strong>
+              </span>
+              {result.dynamic_evidence.live_fallback_triggered && (
+                <span style={{ ...styles.dynamicTagChip, backgroundColor: '#eff6ff', borderColor: '#bfdbfe', color: '#1d4ed8' }}>
+                  Live Web / Wikipedia Fallback: <strong>{result.dynamic_evidence.live_passages_count}</strong> passage(s)
+                </span>
+              )}
+              {result.dynamic_evidence.adversarial_check_triggered && (
+                <span
+                  style={{
+                    ...styles.dynamicTagChip,
+                    ...(result.dynamic_evidence.counter_conflicts_detected > 0
+                      ? { backgroundColor: '#fef2f2', borderColor: '#fecaca', color: '#b91c1c' }
+                      : { backgroundColor: '#fafafa', borderColor: '#e4e4e7', color: '#3f3f46' }),
+                  }}
+                >
+                  Devil&apos;s Advocate:{' '}
+                  <strong>
+                    {result.dynamic_evidence.counter_conflicts_detected > 0
+                      ? `${result.dynamic_evidence.counter_conflicts_detected} Conflict(s)`
+                      : 'Checked'}
+                  </strong>
+                </span>
+              )}
+            </div>
+
+            {result.dynamic_evidence.freshness_warning && (
+              <div style={styles.dynamicWarningLine}>
+                <AlertTriangle size={13} color="#b45309" />
+                <span>{result.dynamic_evidence.freshness_warning}</span>
+              </div>
+            )}
+
+            {result.dynamic_evidence.live_fallback_reason && (
+              <div style={styles.dynamicMetaLine}>
+                <strong>Live Fallback:</strong> {result.dynamic_evidence.live_fallback_reason}
+              </div>
+            )}
+
+            {result.dynamic_evidence.adversarial_summary && (
+              <div style={styles.dynamicMetaLine}>
+                <strong>Adversarial Counter-Check:</strong> {result.dynamic_evidence.adversarial_summary}
+                {result.dynamic_evidence.counter_queries?.length > 0 && (
+                  <div style={styles.counterQueryList}>
+                    {result.dynamic_evidence.counter_queries.map((cq, cIdx) => (
+                      <span key={cIdx} style={styles.counterQueryChip}>
+                        Probe {cIdx + 1}: &ldquo;{cq}&rdquo;
+                      </span>
+                    ))}
+                  </div>
+                )}
+              </div>
+            )}
+          </div>
+        )}
+
         <p style={styles.evidenceIntro}>
-          Top semantically matching passages retrieved from TruthfulQA & SQuAD knowledge base:
+          Ranked evidence passages retrieved from ChromaDB knowledge base, live Wikipedia/Web fallback, and adversarial counter-checks:
         </p>
 
         {(!result.retrieved_evidence || result.retrieved_evidence.length === 0) ? (
           <p style={styles.noEvidenceText}>
-            No relevant benchmark passages matched the query with similarity &ge; 25%.
+            No relevant reference passages matched the query above the similarity threshold.
           </p>
         ) : (
           <div style={styles.evidenceList}>
@@ -848,9 +930,31 @@ const EvaluationResultsView: React.FC<EvaluationResultsViewProps> = ({
                     {(chunk.similarity_score * 100).toFixed(1)}% Match
                   </span>
                   <span style={styles.datasetBadge}>{chunk.dataset_name.toUpperCase()}</span>
+                  {chunk.evidence_role === 'adversarial_counter' && (
+                    <span style={styles.counterRoleBadge}>DEVIL&apos;S ADVOCATE</span>
+                  )}
+                  {chunk.evidence_role === 'live_fallback' && (
+                    <span style={styles.liveRoleBadge}>LIVE FALLBACK</span>
+                  )}
+                  {chunk.freshness_status && chunk.freshness_status !== 'unknown' && (
+                    <span style={styles.evidenceTopicBadge}>
+                      {chunk.source_date ? `${chunk.source_date} · ` : ''}
+                      {chunk.freshness_status.toUpperCase()}
+                    </span>
+                  )}
                   {chunk.title && <span style={styles.evidenceTopicBadge}>{chunk.title}</span>}
                   {chunk.category && !chunk.title && (
                     <span style={styles.evidenceTopicBadge}>Topic: {chunk.category}</span>
+                  )}
+                  {chunk.source_url && (
+                    <a
+                      href={chunk.source_url}
+                      target="_blank"
+                      rel="noreferrer"
+                      style={styles.sourceUrlLink}
+                    >
+                      Source ↗
+                    </a>
                   )}
                   <span style={styles.sourceIdBadge}>#{chunk.source_record_id}</span>
                 </div>
@@ -1512,6 +1616,94 @@ const styles: Record<string, React.CSSProperties> = {
     backgroundColor: '#fafafa',
     padding: '8px 12px',
     borderRadius: '0 6px 6px 0',
+  },
+  freshnessBadge: {
+    fontSize: '11px',
+    fontWeight: '700',
+    letterSpacing: '0.4px',
+    padding: '2px 8px',
+    borderRadius: '100px',
+    border: '1px solid #e4e4e7',
+  },
+  dynamicAuditBox: {
+    backgroundColor: '#fafafa',
+    border: '1px solid #e4e4e7',
+    borderRadius: '8px',
+    padding: '12px 14px',
+    marginBottom: '14px',
+    display: 'flex',
+    flexDirection: 'column',
+    gap: '8px',
+  },
+  dynamicAuditRow: {
+    display: 'flex',
+    flexWrap: 'wrap',
+    gap: '8px',
+  },
+  dynamicTagChip: {
+    fontSize: '11.5px',
+    color: '#3f3f46',
+    backgroundColor: '#ffffff',
+    border: '1px solid #e4e4e7',
+    borderRadius: '6px',
+    padding: '3px 9px',
+  },
+  dynamicWarningLine: {
+    display: 'flex',
+    alignItems: 'center',
+    gap: '6px',
+    fontSize: '12.5px',
+    color: '#b45309',
+    backgroundColor: '#fffbeb',
+    border: '1px solid #fde68a',
+    borderRadius: '6px',
+    padding: '6px 10px',
+  },
+  dynamicMetaLine: {
+    fontSize: '12.5px',
+    color: '#3f3f46',
+    lineHeight: '1.45',
+  },
+  counterQueryList: {
+    display: 'flex',
+    flexWrap: 'wrap',
+    gap: '6px',
+    marginTop: '6px',
+  },
+  counterQueryChip: {
+    fontSize: '11px',
+    fontFamily: "'JetBrains Mono', monospace",
+    color: '#52525b',
+    backgroundColor: '#ffffff',
+    border: '1px solid #e4e4e7',
+    borderRadius: '4px',
+    padding: '2px 7px',
+  },
+  counterRoleBadge: {
+    fontSize: '10.5px',
+    fontWeight: '700',
+    letterSpacing: '0.4px',
+    color: '#b91c1c',
+    backgroundColor: '#fef2f2',
+    border: '1px solid #fecaca',
+    padding: '2px 7px',
+    borderRadius: '4px',
+  },
+  liveRoleBadge: {
+    fontSize: '10.5px',
+    fontWeight: '700',
+    letterSpacing: '0.4px',
+    color: '#1d4ed8',
+    backgroundColor: '#eff6ff',
+    border: '1px solid #bfdbfe',
+    padding: '2px 7px',
+    borderRadius: '4px',
+  },
+  sourceUrlLink: {
+    fontSize: '11.5px',
+    fontWeight: '600',
+    color: '#1d4ed8',
+    textDecoration: 'none',
   },
 };
 
