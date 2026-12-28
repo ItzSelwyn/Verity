@@ -1,6 +1,6 @@
 import React, { useState, useEffect } from 'react';
 import { NavLink } from 'react-router-dom';
-import { PlusCircle, History, Layers, BarChart3, PanelLeftClose, PanelLeftOpen } from './icons';
+import { PlusCircle, History, Layers, BarChart3, ShieldCheck, PanelLeftClose, PanelLeftOpen } from './icons';
 
 /**
  * Collapsible Sidebar Navigation for Verity.
@@ -167,6 +167,32 @@ const Sidebar: React.FC = () => {
               </span>
               {!collapsed && (
                 <span style={styles.navText}>Scoring Dashboard</span>
+              )}
+            </>
+          )}
+        </NavLink>
+
+        <NavLink
+          to="/privacy-audit"
+          title={collapsed ? 'Safe Auditing' : undefined}
+          style={({ isActive }) => ({
+            ...styles.navLink,
+            ...(collapsed ? styles.navLinkCollapsed : {}),
+            ...(isActive ? styles.navLinkActive : styles.navLinkInactive),
+          })}
+        >
+          {({ isActive }) => (
+            <>
+              <span
+                style={{
+                  ...styles.iconWrapper,
+                  color: isActive ? '#ffffff' : '#09090b',
+                }}
+              >
+                <ShieldCheck size={20} strokeWidth={2.2} />
+              </span>
+              {!collapsed && (
+                <span style={styles.navText}>Safe Auditing</span>
               )}
             </>
           )}

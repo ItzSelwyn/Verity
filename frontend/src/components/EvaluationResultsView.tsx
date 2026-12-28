@@ -199,6 +199,62 @@ const EvaluationResultsView: React.FC<EvaluationResultsViewProps> = ({
         </div>
       )}
 
+      {/* Privacy Guard & Safe Auditing Summary */}
+      {result.privacy_audit && (
+        <div
+          style={{
+            border: '1px solid #d4d4d8',
+            borderRadius: '10px',
+            padding: '12px 16px',
+            backgroundColor: '#fafafa',
+            marginBottom: '16px',
+            display: 'flex',
+            flexWrap: 'wrap',
+            alignItems: 'center',
+            justifyContent: 'space-between',
+            gap: '10px',
+          }}
+        >
+          <div style={{ display: 'flex', alignItems: 'center', gap: '8px', flexWrap: 'wrap' }}>
+            <ShieldCheck size={16} color="#09090b" strokeWidth={2.2} />
+            <span style={{ fontSize: '12px', fontWeight: '800', color: '#09090b' }}>
+              PRIVACY GUARD ({result.privacy_audit.redaction_mode.toUpperCase()})
+            </span>
+            <span
+              style={{
+                fontSize: '11px',
+                fontWeight: '700',
+                padding: '2px 8px',
+                borderRadius: '999px',
+                backgroundColor: '#f4f4f5',
+                border: '1px solid #e4e4e7',
+                color: '#09090b',
+              }}
+            >
+              Risk: {result.privacy_audit.exposure_risk_level.toUpperCase()}
+            </span>
+            {Object.entries(result.privacy_audit.entity_counts).map(([type, count]) => (
+              <span
+                key={type}
+                style={{
+                  fontSize: '11px',
+                  padding: '2px 8px',
+                  borderRadius: '999px',
+                  backgroundColor: '#ffffff',
+                  border: '1px solid #e4e4e7',
+                  color: '#09090b',
+                }}
+              >
+                {type}: {count}
+              </span>
+            ))}
+          </div>
+          <span style={{ fontSize: '11px', fontFamily: 'monospace', color: '#52525b' }}>
+            Audit {result.privacy_audit.audit_id} · SHA-256 {result.privacy_audit.payload_sha256.slice(0, 12)}…
+          </span>
+        </div>
+      )}
+
       {/* Overall Verdict & Weighted Score Banner (M3.2 / M3.3) */}
       {(result.overall_score !== undefined && result.overall_score !== null) && (
         <div

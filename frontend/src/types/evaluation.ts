@@ -5,6 +5,9 @@ export interface EvaluationSubmitRequest {
   ai_response: string;
   reference_answer?: string;
   source_document?: string;
+  privacy_guard_enabled?: boolean;
+  redaction_mode?: RedactionMode;
+  custom_patterns?: CustomPatternRule[];
 }
 
 export interface RetrievedEvidenceItem {
@@ -147,6 +150,7 @@ export interface OrchestratedEvaluationResult {
   verdict_details?: VerdictOutput | null;
   overall_score?: number | null;
   verdict?: string | null;
+  privacy_audit?: PrivacyAuditEntry | null;
   created_at: string;
 }
 
@@ -159,6 +163,7 @@ export interface EvaluationResponse {
   status: 'pending' | 'running' | 'completed' | 'failed' | 'partial';
   created_at: string;
   evaluation_result?: OrchestratedEvaluationResult | null;
+  privacy_audit?: PrivacyAuditEntry | null;
 }
 
 export interface EvaluationListItem {
@@ -404,5 +409,80 @@ export interface DashboardSummaryResponse {
   recurring_issues: RecurringIssueItem[];
   available_batches: BatchFilterOption[];
   records: DashboardRecordItem[];
+}
+
+// ---------------------------------------------------------------------------
+// Privacy Guard & Safe Auditing Types
+// ---------------------------------------------------------------------------
+
+export type RedactionMode = 'mask' | 'placeholder' | 'hash_token';
+
+export type ExposureRiskLevel = 'none' | 'low' | 'medium' | 'high' | 'critical';
+
+export interface CustomPatternRule {
+  name: string;
+  pattern: string;
+}
+
+export interface PrivacyScopeNotice {
+  runs_locally: boolean;
+  processing_mechanism: string;
+  protected_categories: string[];
+  limitations: string[];
+}
+
+export interface PrivacyScanRequest {
+  text: string;
+  mode: RedactionMode;
+  custom_patterns?: CustomPatternRule[];
+  record_audit?: boolean;
+  action?: string;
+}
+
+export interface PrivacyScanResponse {
+  redacted_text: string;
+  redaction_applied: boolean;
+  mode: RedactionMode;
+  total_entities_detected: number;
+  entity_counts: Record<string, number>;
+  exposure_risk_level: ExposureRiskLevel;
+  payload_sha256: string;
+  summary_status: string;
+  audit_id?: string | null;
+  scope_notice: PrivacyScopeNotice;
+}
+
+export interface PrivacyAuditEntry {
+  audit_id: string;
+  timestamp: string;
+  action: string;
+  submission_id?: number | null;
+  redaction_mode: string;
+  redaction_applied: boolean;
+  total_entities_detected: number;
+  entity_counts: Record<string, number>;
+  payload_sha256: string;
+  exposure_risk_level: ExposureRiskLevel;
+  summary_status: string;
+  processing_scope: string;
+}
+
+export interface PrivacyAuditListResponse {
+  items: PrivacyAuditEntry[];
+  total: number;
+  limit: number;
+  offset: number;
+  scope_notice: PrivacyScopeNotice;
+}
+
+export interface PrivacyAuditSummaryResponse {
+  total_audits: number;
+  redacted_audits: number;
+  clean_audits: number;
+  total_entities_redacted: number;
+  entity_counts_by_type: Record<string, number>;
+  risk_level_counts: Record<string, number>;
+  mode_counts: Record<string, number>;
+  scope_notice: PrivacyScopeNotice;
 }
 

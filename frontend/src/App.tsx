@@ -4,6 +4,7 @@ import NewEvaluationPage from './pages/NewEvaluationPage';
 import EvaluationHistoryPage from './pages/EvaluationHistoryPage';
 import BatchEvaluationPage from './pages/BatchEvaluationPage';
 import DashboardPage from './pages/DashboardPage';
+import SafeAuditingPage from './pages/SafeAuditingPage';
 
 /**
  * Root application component.
@@ -31,6 +32,9 @@ function App() {
 
           {/* Evaluation Scoring Dashboard */}
           <Route path="/dashboard" element={<DashboardPage />} />
+
+          {/* Privacy Guard & Safe Auditing */}
+          <Route path="/privacy-audit" element={<SafeAuditingPage />} />
         </Routes>
       </Layout>
     </BrowserRouter>
