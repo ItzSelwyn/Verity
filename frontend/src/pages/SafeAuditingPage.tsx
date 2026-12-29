@@ -20,17 +20,7 @@ import type {
   PrivacyScanResponse,
   RedactionMode,
 } from '../types/evaluation';
-
-function formatTimestamp(iso: string): string {
-  try {
-    return new Date(iso).toLocaleString('en-US', {
-      dateStyle: 'medium',
-      timeStyle: 'short',
-    });
-  } catch {
-    return iso;
-  }
-}
+import { formatFullDate } from '../utils/date';
 
 function getRiskBadgeStyle(risk: ExposureRiskLevel): React.CSSProperties {
   switch (risk) {
@@ -388,7 +378,7 @@ const SafeAuditingPage: React.FC = () => {
                   {audits.map((entry) => (
                     <tr key={entry.audit_id} style={styles.tr}>
                       <td style={styles.tdMono}>{entry.audit_id}</td>
-                      <td style={styles.td}>{formatTimestamp(entry.timestamp)}</td>
+                      <td style={styles.td}>{formatFullDate(entry.timestamp)}</td>
                       <td style={styles.td}>
                         <span style={styles.actionPill}>{entry.action}</span>
                         {entry.submission_id != null && (

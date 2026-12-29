@@ -8,7 +8,7 @@ VerityAI is an AI-powered response evaluation platform designed to assess the re
 
 The platform uses a multi-agent evaluation architecture combined with Retrieval-Augmented Generation (RAG) to identify hallucinations, verify factual claims against reference knowledge, and generate structured evaluation reports.
 
-> **Project Status:** Milestone 4 Complete — Full End-to-End Platform (Dashboard, PDF Export, Batch & Single Evaluation, Validation Suite)
+> **Project Status:** v2.0 Complete — Full End-to-End Platform (Dynamic Evidence & Freshness Engine, Privacy Guard & Safe Auditing, Dashboard, PDF Export, Batch & Single Evaluation, Cloud Production Deployment)
 
 ---
 
@@ -72,12 +72,15 @@ flowchart TD
 | Frontend              | React.js, TypeScript, Vite        |
 | Backend               | Python, FastAPI                   |
 | AI / NLP              | Python, Hugging Face Transformers |
-| Embeddings            | Sentence Transformers             |
+| Embeddings            | Sentence Transformers (`all-MiniLM-L6-v2` + LRU cache) |
 | Vector Database       | ChromaDB                          |
 | Dataset Processing    | Hugging Face Datasets             |
+| Live Evidence & HTTP  | httpx (Wikipedia & DuckDuckGo APIs, LLM retry backoff) |
+| Privacy & Auditing    | Local Regex + Luhn Validation + SHA-256 Audit Logs |
 | PDF Generation        | ReportLab, pypdf                  |
 | Evaluation Frameworks | RAGAS, TruLens                    |
 | Input Storage         | SQLite (SQLAlchemy)               |
+| Deployment            | Docker, Docker Compose, Oracle Cloud ARM64, Cloudflare Tunnel & Workers |
 | Version Control       | Git, GitHub                       |
 
 ## 📚 Reference Knowledge Base
@@ -131,21 +134,30 @@ The knowledge base will include:
 - [x] **M4.3 — End-to-End Testing & System Validation**: Full pytest suite validating single/batch workflows, RAG fallback resilience, dashboard mathematical parity, PDF export parsing, and 20-row scalability benchmarks.
 - [x] **M4.4 — Technical Documentation & Two-System Demonstration**: Complete architecture docs, final project report, and empirical comparison of two AI response sources (`demo_datasets/`, `scripts/run_two_systems_demo.py`).
 
+### Post-Milestone 4 (v2.0) — Dynamic Evidence, Privacy Guard & Cloud Deployment
+
+- [x] **Dynamic Evidence & Freshness Engine**: Temporal Knowledge Decay (`freshness.py`), zero-key Live Wikipedia/DuckDuckGo Fallback (`web_retriever.py`), Devil's Advocate adversarial counter-checking (`adversarial.py`), `POST /api/v1/retrieval/dynamic`, and UI/PDF audit reporting.
+- [x] **Privacy Guard & Safe Auditing**: Local PII/Gov ID/Luhn card/API-key detection and configurable redaction (`placeholder`, `mask`, `hash_token`), zero-secret SQLite audit logs (`privacy_audit_logs`), `POST /api/v1/privacy/scan`, and Safe Auditing dashboard (`/privacy-audit`).
+- [x] **Reliability & Performance Polish**: Thread-safe 512-entry LRU embedding cache (`embedder.py`), exponential retry backoff on transient LLM `429`/`503` spikes (`llm_client.py`), pytest `.env` LLM isolation (`conftest.py`), and UTC-safe frontend timestamp formatting (`utils/date.ts`).
+- [x] **Production Cloud Deployment**: Multi-arch ARM64 Docker stack (`backend/Dockerfile`, `docker-entrypoint.sh`, `docker-compose.yml`), Cloudflare Tunnel (`cloudflared`), Cloudflare Workers frontend with Open Graph metadata, and full runbook (`docs/deployment/oracle-cloud-cloudflare-guide.md`).
+
 ### Current Implementation Status
 
 | Component | Status | Details |
 |---|---|---|
-| **Evaluation Input Module (Backend)** | ✅ Implemented | FastAPI endpoints for `POST /evaluations/`, `GET /evaluations/{id}`, `GET /evaluations/`, and `/health` with Pydantic validation and SQLite persistence via SQLAlchemy. |
-| **Evaluation UI & Results Display (Frontend)** | ✅ Implemented | React + TypeScript + Vite app featuring New Evaluation (`Submit & Evaluate` / `Queue Only`), Batch Evaluation (`/batch`), Evaluation History (collapsible batch accordion groups, inline delete controls, and `EvaluationResultsView`), and Scoring Dashboard (`/dashboard`). |
-| **Reference Knowledge Base & RAG** | ✅ Implemented (M1.4) | Chunking pipeline (500 tokens, 75 overlap), embedding service (`all-MiniLM-L6-v2`, 384-d normalized), persistent ChromaDB vector store, TruthfulQA + SQuAD + curated ground-truth ingestion, and semantic retrieval (`/api/v1/retrieval/*`). |
+| **Evaluation Input Module (Backend)** | ✅ Implemented | FastAPI endpoints for `POST /evaluations/`, `GET /evaluations/{id}`, `GET /evaluations/`, and `/health` with Pydantic validation, optional Privacy Guard redaction, and SQLite persistence via SQLAlchemy. |
+| **Evaluation UI & Results Display (Frontend)** | ✅ Implemented | React + TypeScript + Vite app featuring New Evaluation (`Submit & Evaluate` / `Queue Only` + Privacy Guard preview), Batch Evaluation (`/batch`), Evaluation History (collapsible batch accordion groups, UTC-normalized timestamps, inline delete controls, and `EvaluationResultsView`), Scoring Dashboard (`/dashboard`), and Safe Auditing (`/privacy-audit`). |
+| **Dynamic Evidence & Reference RAG** | ✅ Implemented (M1.4 + v2.0) | Chunking pipeline (500 tokens, 75 overlap), cached embedding service (`all-MiniLM-L6-v2`, 384-d normalized), persistent ChromaDB vector store, TruthfulQA + SQuAD + curated ground-truth ingestion, Temporal Knowledge Decay, Live Wikipedia/Web Fallback, Devil's Advocate counter-checking, and retrieval endpoints (`/api/v1/retrieval/*`). |
+| **Privacy Guard & Safe Auditing** | ✅ Implemented (v2.0) | Local regex + Luhn checksum + SHA-256 redaction engine (`placeholder`, `mask`, `hash_token`), custom pattern rules, privacy-preserving `privacy_audit_logs` table (never storing raw secrets), `/api/v1/privacy/*` routes, and `/privacy-audit` UI. |
 | **Relevance Judge Agent** | ✅ Implemented (M2.1) | Evaluates prompt-response alignment on a 0–10 scale with reasoning and key-point coverage (`POST /api/v1/judge/relevance`). |
-| **Accuracy Judge Agent** | ✅ Implemented (M2.2) | Verifies factual correctness against reference answers and ChromaDB RAG evidence with citations and contradiction safeguards (`POST /api/v1/judge/accuracy`). |
+| **Accuracy Judge Agent** | ✅ Implemented (M2.2) | Verifies factual correctness against reference answers, Live/ChromaDB evidence with citations and contradiction safeguards (`POST /api/v1/judge/accuracy`). |
 | **Hallucination Detection Agent** | ✅ Implemented (M2.3) | Decomposes responses into atomic claims (`supported`, `unsupported`, `contradicted`) with severity scoring (`POST /api/v1/judge/hallucination`). |
 | **Completeness Judge Agent** | ✅ Implemented (M3.1) | Evaluates requirement & reference coverage with polarity/entity/year guards (`POST /api/v1/judge/completeness`). |
 | **Verdict Agent & Orchestrator** | ✅ Implemented (M3.2) | Aggregates all 4 dimensions via $0.25R + 0.35A + 0.25(10-H) + 0.15C$ with critical-failure safeguards (`POST /api/v1/judge/verdict`, `POST /api/v1/judge/submissions/{id}/evaluate`). |
 | **Batch Evaluation Module** | ✅ Implemented (M3.4) | CSV preprocessing, isolated error handling, live progress polling, aggregated stats, record inspection, and batch deletion (`/api/v1/batch/*`). |
-| **Scoring Dashboard & PDF Export** | ✅ Implemented (M4.1–4.2) | Aggregated analytics API & redesigned modular dashboard (`/api/v1/dashboard/summary`), plus ReportLab PDF export for batch and single evaluations. |
-| **Automated Test Suite** | ✅ Implemented (M4.3) | 96 passing pytest unit, integration, consistency, PDF export, and E2E validation tests (`test_evaluation`, `test_rag`, `test_*_judge`, `test_verdict_agent`, `test_batch_evaluation`, `test_e2e_m4`). |
+| **Scoring Dashboard & PDF Export** | ✅ Implemented (M4.1–4.2) | Aggregated analytics API & redesigned modular dashboard (`/api/v1/dashboard/summary`), plus ReportLab PDF export for batch and single evaluations (including Dynamic Evidence audit summary). |
+| **Automated Test Suite** | ✅ Implemented (M4.3 + v2.0) | 112 passing pytest unit, integration, consistency, privacy audit, dynamic RAG, PDF export, and E2E validation tests across 12 test modules (`112 passed in 35.31s`), plus clean `vite build` (`117 modules`) and ESLint checks. |
+| **Production Deployment** | ✅ Implemented (v2.0) | Containerized FastAPI + `cloudflared` tunnel on Oracle Cloud ARM64 (`VM.Standard.A1.Flex`, Ubuntu 24.04) paired with Cloudflare Workers static frontend (`verity.itzselwyn.workers.dev` / `verity-api.selwynjesudas.com`). |
 
 ## 📁 Project Structure
 
@@ -171,56 +183,72 @@ Verity/
 │   │   │       ├── dashboard.py        # Dashboard analytics endpoints (/api/v1/dashboard/)
 │   │   │       ├── evaluation.py       # Evaluation CRUD & single PDF export (/evaluations/)
 │   │   │       ├── judge.py            # Judge evaluation endpoints (/api/v1/judge/)
-│   │   │       └── retrieval.py        # Semantic retrieval API endpoints (/api/v1/retrieval/)
+│   │   │       ├── privacy.py          # Privacy Guard scan & safe audit endpoints (/api/v1/privacy/)
+│   │   │       └── retrieval.py        # Semantic & dynamic retrieval API endpoints (/api/v1/retrieval/)
 │   │   ├── core/
-│   │   │   ├── config.py               # Settings (paths, DB URLs, model configs)
+│   │   │   ├── config.py               # Settings (paths, DB URLs, CORS, dynamic RAG & model configs)
 │   │   │   └── database.py             # SQLAlchemy engine, session maker, get_db dependency
 │   │   ├── models/
+│   │   │   ├── audit.py                # PrivacyAuditLog ORM model (zero raw secrets)
 │   │   │   ├── batch.py                # BatchEvaluationRun & BatchEvaluationItem ORM models
 │   │   │   └── evaluation.py           # EvaluationSubmission SQLAlchemy ORM model
 │   │   ├── rag/
+│   │   │   ├── adversarial.py          # Devil's Advocate adversarial counter-evidence probes
 │   │   │   ├── chunker.py              # Text chunker (500 tokens, 75 overlap)
-│   │   │   ├── embedder.py             # EmbeddingService (all-MiniLM-L6-v2, 384-d normalized)
+│   │   │   ├── dynamic_retrieval.py    # Unified Dynamic Evidence & Freshness Engine coordinator
+│   │   │   ├── embedder.py             # EmbeddingService (all-MiniLM-L6-v2, 384-d + LRU cache)
+│   │   │   ├── freshness.py            # Temporal Knowledge Decay & time-sensitivity classifier
 │   │   │   ├── ingestion.py            # Benchmark ingestion (TruthfulQA + SQuAD + Curated Facts)
 │   │   │   ├── retriever.py            # SemanticRetriever with scoring & provenance
-│   │   │   └── vector_store.py         # ChromaVectorStore wrapper with persistence
+│   │   │   ├── vector_store.py         # ChromaVectorStore wrapper with persistence
+│   │   │   └── web_retriever.py        # Zero-key Live Wikipedia & DuckDuckGo fallback retriever
 │   │   ├── schemas/
 │   │   │   ├── batch.py                # Pydantic schemas for CSV batch evaluation
 │   │   │   ├── dashboard.py            # Pydantic schemas for dashboard analytics
 │   │   │   ├── evaluation.py           # Pydantic request & response schemas for submissions
-│   │   │   ├── judge.py                # Pydantic schemas for all 4 judges & Verdict Agent
+│   │   │   ├── judge.py                # Pydantic schemas for all 4 judges, Dynamic Evidence & Verdict
+│   │   │   ├── privacy.py              # Pydantic schemas for Privacy Guard scans & safe audits
 │   │   │   └── retrieval.py            # Pydantic request & response schemas for retrieval
 │   │   ├── services/
+│   │   │   ├── audit_service.py        # Privacy-preserving audit trail persistence & summaries
 │   │   │   ├── batch_service.py        # CSV parsing, validation, orchestration & stats
 │   │   │   ├── dashboard_service.py    # Aggregated analytics, trends & distributions
-│   │   │   ├── evaluation_service.py   # Database query and persistence business logic
-│   │   │   ├── orchestrator.py         # Evaluation Orchestrator (RAG + 4 Judges + Verdict)
+│   │   │   ├── evaluation_service.py   # Database query, persistence & pre-storage redaction logic
+│   │   │   ├── orchestrator.py         # Evaluation Orchestrator (Dynamic RAG + 4 Judges + Verdict)
+│   │   │   ├── privacy_guard.py        # Local PII/secrets detector & mask/placeholder/hash redactor
 │   │   │   └── report_service.py       # ReportLab PDF evaluation report generator
 │   │   └── main.py                     # FastAPI app creation, CORS middleware, lifespan
 │   ├── scripts/
 │   │   ├── ingest_knowledge_base.py    # CLI script to ingest benchmark datasets into ChromaDB
 │   │   └── run_benchmark_validation.py # CLI runner for M2.4 benchmark validation suite
 │   ├── tests/
+│   │   ├── conftest.py                 # Session-level pytest isolation from developer .env LLM keys
 │   │   ├── test_accuracy_judge.py      # Factual accuracy & citations tests
 │   │   ├── test_batch_evaluation.py    # Batch CSV parsing, error isolation & stats tests
 │   │   ├── test_benchmark_validation.py# Benchmark metrics & consistency tests
 │   │   ├── test_completeness_judge.py  # Completeness, polarity, entity & RAG filtering tests
+│   │   ├── test_dynamic_evidence.py    # Temporal decay, live Wikipedia fallback & Devil's Advocate tests
 │   │   ├── test_e2e_m4.py              # M4 E2E workflows, dashboard parity, PDF & scale tests
 │   │   ├── test_evaluation.py          # Submission CRUD & validation tests
 │   │   ├── test_hallucination_judge.py # Claim decomposition & hallucination severity tests
+│   │   ├── test_privacy_guard_audit.py # Privacy Guard detection, redaction & zero-secret audit tests
 │   │   ├── test_rag.py                 # Chunking, embeddings, ChromaDB & retrieval tests
 │   │   ├── test_relevance_judge.py     # Relevance scoring, LLM judge & orchestration tests
 │   │   └── test_verdict_agent.py       # Weighted scoring & verdict threshold tests
+│   ├── Dockerfile                      # Multi-arch Python 3.11 + CPU PyTorch + pre-cached MiniLM
+│   ├── docker-entrypoint.sh            # Persistent dir setup, auto-ingest & Uvicorn startup
 │   ├── requirements.txt                # Python backend dependencies
 │   └── .env.example                    # Example backend environment configuration
 │
 ├── frontend/
+│   ├── public/
+│   │   └── og-image.jpg                # Social preview Open Graph banner (1920x1080)
 │   ├── src/
 │   │   ├── api/
 │   │   │   └── evaluationApi.ts        # Axios-based API client for all backend endpoints
 │   │   ├── components/
 │   │   │   ├── dashboard/              # Modular Scoring Dashboard sections (KPIs, charts, telemetry)
-│   │   │   ├── EvaluationResultsView.tsx # Per-dimension scoring, claims, omissions & verdict UI
+│   │   │   ├── EvaluationResultsView.tsx # Per-dimension scoring, Privacy Guard, Dynamic RAG & verdict UI
 │   │   │   ├── icons.tsx               # Minimalist bespoke SVG icons
 │   │   │   ├── Layout.tsx              # Main application shell with collapsible sidebar
 │   │   │   ├── Sidebar.tsx             # Collapsible sidebar navigation
@@ -229,9 +257,12 @@ Verity/
 │   │   │   ├── BatchEvaluationPage.tsx # CSV batch upload, progress, stats & inspection modal
 │   │   │   ├── DashboardPage.tsx       # Redesigned Evaluation Scoring Dashboard
 │   │   │   ├── EvaluationHistoryPage.tsx # Grouped batch accordion, delete controls & report viewer
-│   │   │   └── NewEvaluationPage.tsx   # Evaluation submission form
+│   │   │   ├── NewEvaluationPage.tsx   # Evaluation submission form with Privacy Guard preview
+│   │   │   └── SafeAuditingPage.tsx    # Privacy Guard scanner, custom rules & audit log viewer
 │   │   ├── types/
 │   │   │   └── evaluation.ts           # TypeScript data interfaces
+│   │   ├── utils/
+│   │   │   └── date.ts                 # UTC-safe timestamp parsing & local time formatting
 │   │   ├── App.tsx                     # React Router configuration
 │   │   ├── main.tsx                    # Entry point
 │   │   └── index.css                   # Global clean white/black theme design tokens
@@ -242,12 +273,16 @@ Verity/
 ├── demo_datasets/                      # Sample AI system CSV datasets for M4.4 comparison
 ├── scripts/
 │   └── run_two_systems_demo.py         # Automated two-system evaluation & PDF comparison runner
-├── docs/                               # Architecture, dataset, research & final project reports
+├── docs/                               # Architecture, dataset, deployment, research & final project reports
 │   ├── architecture/
 │   ├── datasets/
+│   ├── deployment/
+│   │   └── oracle-cloud-cloudflare-guide.md
 │   ├── reports/                        # Final project report & two-system demonstration PDFs
 │   └── research/
 │
+├── docker-compose.yml                  # Production stack: verity-backend + cloudflared + verity_data volume
+├── .env.deploy.example                 # Production Docker Compose environment template
 ├── sample_batch_evaluation.csv         # 10-row sample CSV for testing Batch Evaluation
 ├── README.md
 └── .gitignore
@@ -327,7 +362,7 @@ Verity/
 
 ## 📌 Current Status
 
-VerityAI is feature-complete across Milestones 1–4, providing single and batch CSV evaluation, ChromaDB RAG verification, 4 specialist judge agents, weighted verdict aggregation, interactive dashboard analytics, and structured PDF report export.
+VerityAI is feature-complete across Milestones 1–4 and v2.0 upgrades, providing single and batch CSV evaluation, ChromaDB RAG + Dynamic Evidence & Freshness Engine (Temporal Decay, Live Wikipedia/Web Fallback, Devil's Advocate counter-check), local Privacy Guard & Safe Auditing, 4 specialist judge agents, weighted verdict aggregation, interactive dashboard analytics, structured PDF report export, and zero-cost production deployment on Oracle Cloud ARM64 + Cloudflare. See [oracle-cloud-cloudflare-guide.md](docs/deployment/oracle-cloud-cloudflare-guide.md) for production setup instructions.
 
 ---
 

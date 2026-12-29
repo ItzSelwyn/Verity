@@ -25,33 +25,12 @@ import {
 import type { EvaluationListItem, EvaluationResponse } from '../types/evaluation';
 import StatusBadge from '../components/StatusBadge';
 import EvaluationResultsView from '../components/EvaluationResultsView';
-
-/** Format an ISO date string as a human-readable relative time */
-function formatRelativeTime(isoString: string): string {
-  const date = new Date(isoString);
-  const now = new Date();
-  const diffSeconds = Math.floor((now.getTime() - date.getTime()) / 1000);
-
-  if (diffSeconds < 60) return 'just now';
-  if (diffSeconds < 3600) return `${Math.floor(diffSeconds / 60)}m ago`;
-  if (diffSeconds < 86400) return `${Math.floor(diffSeconds / 3600)}h ago`;
-  if (diffSeconds < 604800) return `${Math.floor(diffSeconds / 86400)}d ago`;
-
-  return date.toLocaleDateString();
-}
+import { formatRelativeTime, formatFullDate } from '../utils/date';
 
 /** Truncate string to maxLen characters */
 function truncate(text: string, maxLen: number): string {
   if (text.length <= maxLen) return text;
   return text.slice(0, maxLen) + '…';
-}
-
-/** Format an ISO date string for detailed view */
-function formatFullDate(isoString: string): string {
-  return new Date(isoString).toLocaleString('en-US', {
-    dateStyle: 'medium',
-    timeStyle: 'short',
-  });
 }
 
 /** Detail section card */

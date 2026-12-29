@@ -41,6 +41,4 @@ backend/vector_db/
 .DS_Store
 Thumbs.db
 
-agile/
-
 docs/deployment
